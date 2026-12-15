@@ -1,9 +1,9 @@
-# web-claude-bjj-coach — BJJ Coach v1.1.0
+# web-claude-bjj-coach — BJJ Coach v1.1.1
 
 An animated beginner **Brazilian Jiu-Jitsu coach / instructor** that runs entirely in the browser on GitHub Pages.
 
 **Live:** https://evalrjcom.github.io/web-claude-bjj-coach/
-**App file:** `bjj_coach_v1.1.0.html` (`index.html` forwards to it and keeps `#` deep links)
+**App file:** `bjj_coach_v1.1.1.html` (`index.html` forwards to it and keeps `#` deep links)
 
 ## Features
 - **Learn:** 18 animated, step-by-step techniques with two figures (You in blue, Partner in white), filterable by belt level and category: shrimp, bridge, technical stand-up, back breakfall, upa and elbow-knee mount escapes, scissor and hip bump sweeps, armbar, triangle, kimura, Americana, cross-collar choke from mount, rear-naked choke, double-leg takedown, plus the blue-belt guillotine, butterfly sweep and bow-and-arrow choke. Each one has play/pause and step controls, speed, loop, a ghost of the next step, a mirror for the other side, key details, common mistakes, a drill prescription and safety notes.
@@ -28,6 +28,7 @@ SemVer. Every version string (filename, header, `<title>`, banner, footer, `APP.
 
 | Version | Date | Notes |
 |---|---|---|
+| 1.1.1 | 2026-12-15 | Audit release: curriculum keeps belts open and focus, reduced-motion and pause respected, URL hash follows tabs, safe progress import, multi-tab-safe storage, timer fixes (0 rest, no drift, locked while running), keyboard and tab a11y |
 | 1.1.0 | 2026-12-15 | Belt Guide and Masters tabs, 8 new animated techniques, expanded curriculum, belt-aware session builder |
 | 1.0.0 | 2026-12-15 | Initial release (tag `v1.0.0`) |
 

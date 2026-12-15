@@ -1,11 +1,29 @@
 <!DOCTYPE html>
 <!--
-  bjj_coach_v1.1.0.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
+  bjj_coach_v1.1.1.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
   Repo:    https://github.com/evalrjcom/web-claude-bjj-coach   (served via GitHub Pages)
-  Version: 1.1.0
+  Version: 1.1.1
   Single file, zero dependencies, no network calls, no tracking.
 
   CHANGELOG
+  1.1.1 (2026-12-15)  -- audit release (bug fixes only; content unchanged)
+    - FIX curriculum: ticking an item no longer collapses the belt you are in or drops keyboard focus.
+    - FIX reduced-motion users no longer get autoplay when returning to Learn; a manual Pause now
+      survives switching tabs (new Anim.setActive instead of forcing play on every tab change).
+    - FIX URL hash now follows the active tab (Learn -> #learn/<id>, Belt Guide -> #beltguide/<belt>),
+      so reload / share / back-to-Learn land where you were.
+    - FIX progress import validates the file (needs a "done" object), keeps only known ids, reports the
+      count, and never silently wipes existing progress on a bad file.
+    - FIX two browser tabs can no longer overwrite each other's progress (read-modify-write per change
+      plus a storage-event refresh). A corrupt saved blob no longer shows the "storage unavailable" notice.
+    - FIX timer: rest "00"/"0:0" now means no rest (was 1 s); phases are anchored to the previous deadline
+      (no ~100 ms drift per phase); editing fields or loading a preset mid-session no longer silently
+      resets a running timer (fields/presets lock while it runs); wake-lock requests de-duplicated.
+    - FIX keyboard: Space no longer double-toggles on focused buttons/links, Alt/Ctrl/Meta+Arrow is left to
+      the browser; tabs support Arrow/Home/End with roving tabindex and aria-controls.
+    - FIX timer title/version string now comes from APP.version (was hard-coded); screen readers
+      announce phase changes (role=status); shuffle falls back if crypto is unavailable.
+
   1.1.0 (2026-12-15)
     - Advanced training: new "Belt Guide" tab (white -> black): mindset, technical focus, drills,
       rolling strategy, body/recovery, common traps and promotion readiness for every belt,
@@ -38,7 +56,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0f1720">
 <meta name="description" content="BJJ Coach — animated beginner Brazilian Jiu-Jitsu instructor: fundamentals, escapes, sweeps, submissions, round timer and belt curriculum tracker.">
-<title>BJJ Coach v1.1.0</title>
+<title>BJJ Coach v1.1.1</title>
 <style>
 :root{
   --bg:#0f1720;--panel:#16212d;--panel2:#1c2a39;--line:#2a3b4f;--ink:#e8eef5;--mute:#9db0c4;
@@ -178,7 +196,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
     <div class="top">
       <div class="logo" aria-hidden="true">BJJ</div>
       <div class="brand"><h1>BJJ Coach</h1><small>Your animated beginner instructor</small></div>
-      <span class="ver" id="verPill">v1.1.0</span>
+      <span class="ver" id="verPill">v1.1.1</span>
     </div>
     <nav role="tablist" aria-label="Sections" id="tabs">
       <button role="tab" data-view="learn" aria-selected="true">🥋 Learn</button>
@@ -253,7 +271,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
     <div class="timer">
       <div class="card">
         <h2>Round timer</h2>
-        <div class="phase ready" id="phase">READY</div>
+        <div class="phase ready" id="phase" role="status">READY</div>
         <div class="clock" id="clock" aria-live="off">05:00</div>
         <p class="muted" style="text-align:center;margin:6px 0 10px" id="roundInfo">Round 1 of 5</p>
         <div class="bar"><i id="pbar"></i></div>
@@ -365,16 +383,16 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 
 <footer>
   <div class="wrap">
-    <b>BJJ Coach v1.1.0</b> · bjj_coach_v1.1.0.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
+    <b>BJJ Coach v1.1.1</b> · bjj_coach_v1.1.1.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
   </div>
 </footer>
 
 <script>
 "use strict";
 /* =========================================================================
-   BJJ Coach v1.1.0 — application script
+   BJJ Coach v1.1.1 — application script
    ========================================================================= */
-const APP = Object.freeze({ name: "BJJ Coach", version: "1.1.0", file: "bjj_coach_v1.1.0.html", storeKey: "bjjcoach.progress.v1" });
+const APP = Object.freeze({ name: "BJJ Coach", version: "1.1.1", file: "bjj_coach_v1.1.1.html", storeKey: "bjjcoach.progress.v1" });
 
 /* ------------------------------ helpers ------------------------------ */
 const $ = (s, r = document) => r.querySelector(s);
@@ -398,21 +416,25 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // localStorage can be disabled / throw (private mode, sandboxed iframes). Fall back to memory.
 const Store = (() => {
   let mem = null, ok = true;
+  // Load from storage. Access errors mark storage unavailable; a corrupt blob just yields empty progress.
+  function load() {
+    let raw = null;
+    try { raw = localStorage.getItem(APP.storeKey); } catch (_) { ok = false; return null; }
+    try { return sanitize(JSON.parse(raw || "null")); } catch (_) { return sanitize(null); } // FIX 1.1.1: corrupt JSON != unavailable
+  }
   function read() {
     if (mem) return mem;
-    let data = null;
-    try { data = JSON.parse(localStorage.getItem(APP.storeKey) || "null"); } catch (_) { ok = false; }
-    mem = sanitize(data);
+    mem = load() || sanitize(null);
     return mem;
   }
   // Schema validation: only accept {done:{[id:string]:true}} with bounded size and safe keys.
-  function sanitize(d) {
+  function sanitize(d, allow) {
     const out = { done: Object.create(null) };
     if (!d || typeof d !== "object" || !d.done || typeof d.done !== "object") return out;
     let n = 0;
     for (const k of Object.keys(d.done)) {
       if (n >= 2000) break;
-      if (typeof k === "string" && /^[a-z0-9_-]{1,64}$/.test(k) && d.done[k] === true) { out.done[k] = true; n++; }
+      if (typeof k === "string" && /^[a-z0-9_-]{1,64}$/.test(k) && d.done[k] === true && (!allow || allow(k))) { out.done[k] = true; n++; }
     }
     return out;
   }
@@ -423,9 +445,12 @@ const Store = (() => {
   return {
     get: read,
     isDone: id => !!read().done[id],
-    set(id, v) { const d = read(); if (v) d.done[id] = true; else delete d.done[id]; write(); },
-    replace(d) { mem = sanitize(d); write(); },
+    // FIX 1.1.1: re-read storage right before each change so a second tab's progress is merged, not clobbered.
+    set(id, v) { const fresh = ok ? load() : null; if (fresh) mem = fresh; const d = read(); if (v) d.done[id] = true; else delete d.done[id]; write(); },
+    // `allow` (optional) filters imported ids to ones this app knows. Returns the number of items kept.
+    replace(d, allow) { mem = sanitize(d, allow); write(); return Object.keys(mem.done).length; },
     reset() { mem = { done: Object.create(null) }; try { localStorage.removeItem(APP.storeKey); } catch (_) {} },
+    invalidate() { mem = null; }, // storage event from another tab: re-read on next access
     persistent: () => ok
   };
 })();
@@ -788,7 +813,7 @@ for (const T of TECHS) for (const f of T.frames) {
 const Anim = (() => {
   const cv = $("#anim"), ctx = cv.getContext("2d");
   let T = TECHS[0], k = 0, u = 1, phase = "hold", tPhase = 0, playing = true, last = 0, raf = 0;
-  let speed = 0.75, loop = true, ghost = false, mirror = false, cam = { x: 0, y: 0, s: 1 };
+  let speed = 0.75, loop = true, ghost = false, mirror = false, active = false, cam = { x: 0, y: 0, s: 1 };
   const COL = { A: { gi: "#3b82f6", dark: "#1d4ed8", belt: "#f8fafc" }, B: { gi: "#e5e7eb", dark: "#9ca3af", belt: "#1e40af" } };
   const skin = "#e0b896";
 
@@ -895,9 +920,9 @@ const Anim = (() => {
       }
     }
     draw();
-    if (playing && !document.hidden) raf = requestAnimationFrame(tick);
+    if (playing && active && !document.hidden) raf = requestAnimationFrame(tick);
   }
-  function kick() { if (!raf && playing && !document.hidden) { last = 0; raf = requestAnimationFrame(tick); } }
+  function kick() { if (!raf && playing && active && !document.hidden) { last = 0; raf = requestAnimationFrame(tick); } }
   function syncPlay() { const b = $("#bPlay"); b.textContent = playing ? "⏸ Pause" : "▶ Play"; }
   function jump(i) { k = (i + T.frames.length) % T.frames.length; phase = "hold"; tPhase = 0; u = 1; setCaption(); draw(); }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
@@ -906,6 +931,8 @@ const Anim = (() => {
   return {
     load(t) { T = t; frameCamera(); jump(0); resize(); kick(); },
     play(v) { playing = v == null ? !playing : v; syncPlay(); kick(); },
+    // FIX 1.1.1: view visibility is separate from the user's play/pause choice (and reduced-motion preference).
+    setActive(v) { active = !!v; if (active) { resize(); kick(); } },
     step(d) { playing = false; syncPlay(); jump(k + d); },
     jump(i) { playing = false; syncPlay(); jump(i); },
     set(o) { if ("speed" in o) speed = o.speed; if ("loop" in o) loop = o.loop; if ("ghost" in o) ghost = o.ghost; if ("mirror" in o) mirror = o.mirror; draw(); },
@@ -980,13 +1007,13 @@ function selectTech(id, push) {
    TRAIN view: round timer (drift-free: computes from performance.now deadlines)
    ========================================================================= */
 const Timer = (() => {
-  let cfg = { work: 300, rest: 60, rounds: 5 }, state = "idle", round = 1, phase = "ready", endAt = 0, remain = 0, phaseLen = 1, iv = 0, lastBeepSec = -1, wake = null, actx = null;
+  let cfg = { work: 300, rest: 60, rounds: 5 }, state = "idle", round = 1, phase = "ready", endAt = 0, remain = 0, phaseLen = 1, iv = 0, lastBeepSec = -1, wake = null, wakeBusy = false, actx = null;
   const fmt = s => { s = Math.max(0, Math.ceil(s)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
-  function parse(v) { // "m:ss" or seconds; bounded 1s..60min
+  function parse(v, min = 1) { // "m:ss" or seconds; bounded min..60min (FIX 1.1.1: rest may be 0)
     const m = String(v).trim().match(/^(\d{1,3})(?::(\d{1,2}))?$/);
     if (!m) return null;
     const s = m[2] != null ? (+m[1]) * 60 + (+m[2]) : +m[1];
-    return (m[2] != null && +m[2] > 59) ? null : clamp(s, 1, 3600);
+    return (m[2] != null && +m[2] > 59) ? null : clamp(s, min, 3600);
   }
   function beep(freq = 880, dur = .18, n = 1) {
     if (!$("#fSound").checked) return;
@@ -1003,14 +1030,17 @@ const Timer = (() => {
   }
   async function lock(on) {
     try {
-      if (on && "wakeLock" in navigator && !wake) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
-      if (!on && wake) { await wake.release(); wake = null; }
-    } catch (_) { wake = null; }
+      if (on && "wakeLock" in navigator && !wake && !wakeBusy) { wakeBusy = true; wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+      if (!on && wake) { const w = wake; wake = null; await w.release(); }
+    } catch (_) { wake = null; } finally { wakeBusy = false; }
   }
   function setPhase(p) {
     phase = p; lastBeepSec = -1;
     phaseLen = p === "work" ? cfg.work : p === "rest" ? cfg.rest : 10;
-    endAt = performance.now() + phaseLen * 1000;
+    // FIX 1.1.1: chain from the previous deadline when the phase just expired (no per-phase drift);
+    // anchor to "now" for starts, skips and long stalls (sleeping tab).
+    const now = performance.now(), base = (now >= endAt && now - endAt < 1500) ? endAt : now;
+    endAt = base + phaseLen * 1000;
     if (p === "work") beep(1000, .5, 1); else if (p === "rest") beep(600, .35, 2);
   }
   function advance() {
@@ -1042,25 +1072,30 @@ const Timer = (() => {
     $("#tStart").disabled = state === "run";
     $("#tStart").textContent = state === "paused" ? "▶ Resume" : "▶ Start";
     $("#tPause").disabled = state !== "run"; $("#tSkip").disabled = !(state === "run" || state === "paused");
-    document.title = state === "run" ? fmt(remain) + " · " + ph.textContent + " — BJJ Coach v1.1.0" : "BJJ Coach v1.1.0";
+    const busy = state === "run" || state === "paused"; // lock the config while a session is active
+    for (const s of ["#fWork", "#fRest", "#fRounds", "#fPrep", "#sTimer"]) $(s).disabled = busy;
+    document.querySelectorAll("#presets button").forEach(b => { b.disabled = busy; });
+    const base = "BJJ Coach v" + APP.version; // FIX 1.1.1: from APP.version, not a literal
+    document.title = state === "run" ? fmt(remain) + " · " + ph.textContent + " — " + base : base;
   }
   function readCfg() {
-    const w = parse($("#fWork").value), r = parse($("#fRest").value) ?? ($("#fRest").value.trim() === "0" ? 0 : null);
+    const w = parse($("#fWork").value, 1), r = parse($("#fRest").value, 0);
     const n = clamp(parseInt($("#fRounds").value, 10) || 0, 1, 50);
     if (w == null || r == null) { $("#timerMsg").textContent = "Use mm:ss for times (e.g. 5:00)."; return false; }
-    cfg = { work: w, rest: $("#fRest").value.trim() === "0" || $("#fRest").value.trim() === "0:00" ? 0 : r, rounds: n };
+    cfg = { work: w, rest: r, rounds: n };
     $("#fRounds").value = n; $("#timerMsg").textContent = ""; return true;
   }
   return {
     start() {
       if (state === "paused") { endAt = performance.now() + remain * 1000; state = "run"; }
-      else { if (!readCfg()) return; round = 1; state = "run"; if ($("#fPrep").checked) setPhase("ready"); else setPhase("work"); }
+      else { if (!readCfg()) return; round = 1; endAt = 0; state = "run"; if ($("#fPrep").checked) setPhase("ready"); else setPhase("work"); }
       clearInterval(iv); iv = setInterval(loop, 100); lock(true); loop();
     },
     pause() { if (state !== "run") return; remain = (endAt - performance.now()) / 1000; state = "paused"; clearInterval(iv); iv = 0; lock(false); ui(); },
     skip() { if (state === "paused") { state = "run"; clearInterval(iv); iv = setInterval(loop, 100); lock(true); } advance(); loop(); },
-    reset() { clearInterval(iv); iv = 0; state = "idle"; phase = "ready"; round = 1; remain = 0; lock(false); readCfg(); ui(); },
-    preset(w, r, n) { $("#fWork").value = fmt(w); $("#fRest").value = r ? fmt(r) : "0:00"; $("#fRounds").value = n; this.reset(); },
+    reset() { clearInterval(iv); iv = 0; state = "idle"; phase = "ready"; round = 1; remain = 0; endAt = 0; lock(false); readCfg(); ui(); },
+    active() { return state === "run" || state === "paused"; },
+    preset(w, r, n) { if (this.active()) return; $("#fWork").value = fmt(w); $("#fRest").value = r ? fmt(r) : "0:00"; $("#fRounds").value = n; this.reset(); },
     relock() { if (state === "run") lock(true); }, ui
   };
 })();
@@ -1109,10 +1144,12 @@ const LV = {
   }
 };
 let lastPlan = [];
+// Unbiased-enough random int in [0,n); falls back to Math.random where crypto is missing (FIX 1.1.1).
+const rnd = n => (window.crypto && crypto.getRandomValues) ? crypto.getRandomValues(new Uint32Array(1))[0] % n : Math.floor(Math.random() * n);
 function buildPlan() {
   const len = +$("#sLen").value, partner = $("#sMode").value === "partner";
   const L = LV[$("#sLvl").value] || LV.white;
-  const pick = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (crypto.getRandomValues(new Uint32Array(1))[0]) % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
+  const pick = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
   let plan = [];
   plan.push(...BLOCKS.warm.slice(0, len >= 45 ? 6 : len >= 30 ? 5 : 3));
   const techPool = partner ? L.tech : L.solo;
@@ -1173,18 +1210,21 @@ const BELTS = [
     ["bk6", "Cross-train: wrestling, judo or leg-lock systems"], ["bk7", "Keep the mats safe, respectful and welcoming"]
   ] }
 ];
+const openBelts = new Set(["white"]); // FIX 1.1.1: remember which belts the user opened across re-renders
 function renderBelts() {
-  const box = $("#belts"); box.textContent = "";
+  const box = $("#belts"), fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cid : null;
+  box.textContent = "";
   for (const b of BELTS) {
     const done = b.items.filter(i => Store.isDone("c_" + i[0])).length, pct = Math.round(100 * done / b.items.length);
-    const det = el("details", { class: "belt", open: b.id === "white" ? true : null });
+    const det = el("details", { class: "belt", open: openBelts.has(b.id) ? true : null });
+    det.addEventListener("toggle", () => { if (det.open) openBelts.add(b.id); else openBelts.delete(b.id); });
     const bar = el("div", { class: "bar" }, el("i", { style: "width:" + pct + "%;background:" + (pct === 100 ? "var(--accent2)" : "var(--accent)") }));
     det.append(el("summary", null, el("span", { class: "beltbar" + (b.id === "black" ? " black" : ""), style: "background:" + b.color }),
       el("div", null, el("b", { text: b.name }), el("div", { class: "muted", style: "font-size:12px", text: b.goal })),
       el("span", { class: "prog" }, bar, done + "/" + b.items.length)));
     const items = el("div", { class: "items" });
     for (const [id, txt, tech] of b.items) {
-      const cb = el("input", { type: "checkbox" }); cb.checked = Store.isDone("c_" + id);
+      const cb = el("input", { type: "checkbox" }); cb.checked = Store.isDone("c_" + id); cb.dataset.cid = id;
       cb.addEventListener("change", () => { Store.set("c_" + id, cb.checked); if (tech) Store.set("t_" + tech, cb.checked); renderBelts(); renderList(); syncLearned(); persistMsg(); });
       const lab = el("label", null, cb, el("span", { text: txt }));
       if (tech) lab.append(el("button", { class: "linkbtn", type: "button", text: "▶ watch", onclick: e => { e.preventDefault(); showView("learn"); selectTech(tech, true); } }));
@@ -1192,6 +1232,7 @@ function renderBelts() {
     }
     det.append(items); box.append(det);
   }
+  if (fid) { const f = [...box.querySelectorAll("input")].find(x => x.dataset.cid === fid); if (f) f.focus(); } // keep keyboard focus
 }
 function syncLearned() { const cb = $("#tLearned"); if (cb.dataset.id) cb.checked = Store.isDone("t_" + cb.dataset.id); }
 function persistMsg() { $("#cMsg").textContent = Store.persistent() ? "" : "Storage is unavailable in this browser. Progress lasts for this visit only."; }
@@ -1488,10 +1529,12 @@ function renderMasters() {
 const VIEWS = ["learn", "train", "curriculum", "beltguide", "masters", "positions", "rules", "glossary"];
 function showView(v) {
   if (!VIEWS.includes(v)) v = "learn";
-  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === v ? "true" : "false"));
+  document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.view === v; b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
-  if (v === "learn") { Anim.resize(); Anim.play(true); } else Anim.play(false);
-  try { if (v !== "learn" && v !== "beltguide") history.replaceState(null, "", "#" + v); } catch (_) {}
+  Anim.setActive(v === "learn"); // animation runs only while visible; the user's Play/Pause choice is kept
+  // FIX 1.1.1: keep the hash in step with the tab so reload/share/back land in the same place.
+  const hash = v === "learn" ? "#learn/" + Anim.current.id : v === "beltguide" ? "#beltguide/" + bgBelt : "#" + v;
+  try { if (location.hash !== hash) history.replaceState(null, "", hash); } catch (_) {}
 }
 function routeFromHash() {
   const h = (location.hash || "").slice(1).split("/");
@@ -1506,6 +1549,15 @@ function init() {
   $("#verPill").textContent = "v" + APP.version;
   renderStatic(); renderFilters(); selectTech(TECHS[0].id, false); renderBelts(); renderBeltGuide(); renderMasters(); persistMsg(); Timer.reset();
   $("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-view]"); if (b) showView(b.dataset.view); });
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-controls", "view-" + b.dataset.view));
+  // Tabs pattern: Arrow/Home/End move between tabs (roving tabindex is set in showView).
+  $("#tabs").addEventListener("keydown", e => {
+    const tabs = [...document.querySelectorAll("#tabs button")], i = tabs.indexOf(document.activeElement);
+    if (i < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const j = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (j < 0) return;
+    e.preventDefault(); e.stopPropagation(); showView(tabs[j].dataset.view); tabs[j].focus();
+  });
   $("#bPlay").onclick = () => Anim.play(); $("#bPrev").onclick = () => Anim.step(-1); $("#bNext").onclick = () => Anim.step(1);
   $("#speed").oninput = e => { const v = clamp(+e.target.value || .75, .25, 1.5); $("#speedOut").textContent = v.toFixed(2) + "×"; Anim.set({ speed: v }); };
   $("#optLoop").onchange = e => Anim.set({ loop: e.target.checked });
@@ -1513,11 +1565,11 @@ function init() {
   $("#optMirror").onchange = e => Anim.set({ mirror: e.target.checked });
   $("#tLearned").onchange = e => { const id = e.target.dataset.id; Store.set("t_" + id, e.target.checked); for (const b of BELTS) for (const it of b.items) if (it[2] === id) Store.set("c_" + it[0], e.target.checked); renderList(); renderBelts(); persistMsg(); };
   $("#tStart").onclick = () => Timer.start(); $("#tPause").onclick = () => Timer.pause(); $("#tSkip").onclick = () => Timer.skip(); $("#tReset").onclick = () => Timer.reset();
-  ["#fWork", "#fRest", "#fRounds"].forEach(s => $(s).addEventListener("change", () => Timer.reset()));
+  ["#fWork", "#fRest", "#fRounds"].forEach(s => $(s).addEventListener("change", () => { if (!Timer.active()) Timer.reset(); })); // FIX 1.1.1: never reset a live session
   $("#sBuild").onclick = buildPlan;
   $("#sTimer").onclick = () => { const partner = $("#sMode").value === "partner"; Timer.preset(partner ? 300 : 180, partner ? 60 : 30, partner ? 5 : 6); $("#timerMsg").textContent = partner ? "Loaded: 5 × 5:00 rolls with 1:00 rest." : "Loaded: 6 × 3:00 drilling rounds with 0:30 rest."; };
   $("#gSearch").addEventListener("input", e => renderGloss(e.target.value.slice(0, 64)));
-  $("#cReset").onclick = () => { if (confirm("Reset all curriculum progress in this browser?")) { Store.reset(); renderBelts(); renderList(); syncLearned(); } };
+  $("#cReset").onclick = () => { if (confirm("Reset all curriculum progress in this browser?")) { Store.reset(); renderBelts(); renderList(); syncLearned(); persistMsg(); } };
   $("#cExport").onclick = () => {
     const blob = new Blob([JSON.stringify({ app: APP.name, version: APP.version, exported: new Date().toISOString(), done: Store.get().done }, null, 2)], { type: "application/json" });
     const a = el("a", { href: URL.createObjectURL(blob), download: "bjj_coach_progress_v" + APP.version + ".json" });
@@ -1527,14 +1579,24 @@ function init() {
     const f = e.target.files && e.target.files[0]; e.target.value = "";
     if (!f) return;
     if (f.size > 256 * 1024) { $("#cMsg").textContent = "That file is too large to be a progress export."; return; }
-    try { Store.replace(JSON.parse(await f.text())); renderBelts(); renderList(); syncLearned(); $("#cMsg").textContent = "Progress imported."; }
-    catch (_) { $("#cMsg").textContent = "Couldn't read that file. Is it a BJJ Coach export?"; }
+    try {
+      const data = JSON.parse(await f.text());
+      // FIX 1.1.1: validate before replacing; a wrong file must not wipe existing progress.
+      if (!data || typeof data !== "object" || !data.done || typeof data.done !== "object" || Array.isArray(data.done)) throw new Error("not an export");
+      const known = new Set(TECHS.map(t => "t_" + t.id)); for (const b of BELTS) for (const it of b.items) known.add("c_" + it[0]);
+      const n = Store.replace(data, k => known.has(k));
+      renderBelts(); renderList(); syncLearned(); persistMsg(); $("#cMsg").textContent = "Imported " + n + " completed item" + (n === 1 ? "" : "s") + ".";
+    } catch (_) { $("#cMsg").textContent = "Couldn't read that file. Is it a BJJ Coach export?"; }
   };
   document.addEventListener("keydown", e => {
-    if (!$("#view-learn").classList.contains("on") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-    if (e.key === " ") { e.preventDefault(); Anim.play(); } else if (e.key === "ArrowRight") Anim.step(1); else if (e.key === "ArrowLeft") Anim.step(-1);
+    const tag = document.activeElement.tagName;
+    // FIX 1.1.1: ignore modifier combos (Alt+Left = browser back) and let focused buttons/links/summaries handle Space natively.
+    if (!$("#view-learn").classList.contains("on") || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(tag)) return;
+    if (e.key === " ") { if (/BUTTON|A|SUMMARY/.test(tag)) return; e.preventDefault(); if (!e.repeat) Anim.play(); } else if (e.key === "ArrowRight") Anim.step(1); else if (e.key === "ArrowLeft") Anim.step(-1);
   });
   window.addEventListener("hashchange", routeFromHash);
+  // Another tab changed progress: drop the cache and redraw.
+  window.addEventListener("storage", e => { if (e.key === APP.storeKey || e.key === null) { Store.invalidate(); renderBelts(); renderList(); syncLearned(); } });
   routeFromHash();
   if (/[?&]debug\b/.test(location.search) && IK_LOG.length) console.warn("IK:", IK_LOG);
 }
