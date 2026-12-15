@@ -1,11 +1,23 @@
 <!DOCTYPE html>
 <!--
-  bjj_coach_v1.0.0.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
+  bjj_coach_v1.1.0.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
   Repo:    https://github.com/evalrjcom/web-claude-bjj-coach   (served via GitHub Pages)
-  Version: 1.0.0
+  Version: 1.1.0
   Single file, zero dependencies, no network calls, no tracking.
 
   CHANGELOG
+  1.1.0 (2026-12-15)
+    - Advanced training: new "Belt Guide" tab (white -> black): mindset, technical focus, drills,
+      rolling strategy, body/recovery, common traps and promotion readiness for every belt,
+      plus a technique-study list per belt.
+    - New "Masters" tab: paraphrased advice from top practitioners (H. Gracie, Rickson, Roger Gracie,
+      M. Garcia, Danaher, S. Ribeiro, G. Ryan, B. Faria, A. Galvao, Gracie Barra professors) with source links.
+    - 8 new animated techniques (hip bump sweep, triangle, kimura, americana, cross-collar choke,
+      guillotine, butterfly sweep, bow-and-arrow choke); belt-level filter in Learn.
+    - Curriculum expanded for blue, purple, brown and black belts; session builder is belt-aware
+      and has new timer presets; glossary expanded.
+    - Frames can now be mirrored (flip) so a technique can end on the opposite side.
+
   1.0.0 (2026-12-15)
     - Initial release.
     - Keyframed 2-figure animation engine (forward kinematics + 2-bone IK authoring,
@@ -26,7 +38,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0f1720">
 <meta name="description" content="BJJ Coach — animated beginner Brazilian Jiu-Jitsu instructor: fundamentals, escapes, sweeps, submissions, round timer and belt curriculum tracker.">
-<title>BJJ Coach v1.0.0</title>
+<title>BJJ Coach v1.1.0</title>
 <style>
 :root{
   --bg:#0f1720;--panel:#16212d;--panel2:#1c2a39;--line:#2a3b4f;--ink:#e8eef5;--mute:#9db0c4;
@@ -144,6 +156,19 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 .plan label input{width:18px;height:18px;accent-color:var(--accent2)}
 .plan .min{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
 .linkbtn{background:none;border:none;color:#7fb2ff;text-decoration:underline;padding:0;font-size:inherit;white-space:nowrap}
+.bgtitle{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bgtitle .beltbar{width:64px;height:20px}
+.bgtitle .beltbar::after{width:16px;right:8px}
+.bgsec ul{margin:0;padding-left:18px;line-height:1.5;font-size:14px}
+.adv{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.adv .card{padding:12px;display:flex;flex-direction:column;gap:6px}
+.adv .tag{align-self:flex-start}
+.adv b{font-size:14px}.adv p{margin:0;font-size:13px;color:var(--mute);line-height:1.4}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.master h3{margin:0}.master .role{font-size:12px;color:var(--mute);margin:2px 0 8px}
+.master ul{margin:0 0 8px;padding-left:18px;line-height:1.5;font-size:14px}
+.master .src{font-size:12px;color:var(--mute)}.master .src a{margin-right:8px}
+.bnote{font-size:12px;color:var(--mute);margin:6px 0 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -153,12 +178,14 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
     <div class="top">
       <div class="logo" aria-hidden="true">BJJ</div>
       <div class="brand"><h1>BJJ Coach</h1><small>Your animated beginner instructor</small></div>
-      <span class="ver" id="verPill">v1.0.0</span>
+      <span class="ver" id="verPill">v1.1.0</span>
     </div>
     <nav role="tablist" aria-label="Sections" id="tabs">
       <button role="tab" data-view="learn" aria-selected="true">🥋 Learn</button>
       <button role="tab" data-view="train" aria-selected="false">⏱️ Train</button>
       <button role="tab" data-view="curriculum" aria-selected="false">🎖️ Curriculum</button>
+      <button role="tab" data-view="beltguide" aria-selected="false">🏆 Belt Guide</button>
+      <button role="tab" data-view="masters" aria-selected="false">🧠 Masters</button>
       <button role="tab" data-view="positions" aria-selected="false">🧭 Positions</button>
       <button role="tab" data-view="rules" aria-selected="false">📋 Rules &amp; Safety</button>
       <button role="tab" data-view="glossary" aria-selected="false">📖 Glossary</button>
@@ -175,6 +202,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
     </div>
     <div class="grid learn">
       <aside class="card">
+        <div class="chips" id="levels" role="group" aria-label="Filter by belt level"></div>
         <div class="chips" id="filters" role="group" aria-label="Filter techniques"></div>
         <div class="tlist" id="techList"></div>
       </aside>
@@ -251,7 +279,8 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
       <div class="card">
         <h2>Session builder</h2>
         <p class="muted" style="margin-top:0">Build a solo or partner session from the fundamentals. Tick items off as you go.</p>
-        <div class="form" style="grid-template-columns:1fr 1fr">
+        <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+          <label>Belt level<select id="sLvl"><option value="white">White</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="brown">Brown</option><option value="black">Black</option></select></label>
           <label>Length<select id="sLen"><option value="20">20 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
           <label>Mode<select id="sMode"><option value="solo">Solo (no partner)</option><option value="partner" selected>With a partner</option></select></label>
         </div>
@@ -274,6 +303,26 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
       </div>
     </div>
     <div id="belts"></div>
+  </section>
+
+  <!-- ============================== BELT GUIDE ============================== -->
+  <section class="view" id="view-beltguide" role="tabpanel" aria-label="Belt guide">
+    <div class="card" style="margin-bottom:14px">
+      <h2>Belt guide: training from white to black</h2>
+      <p class="muted" style="margin-top:0">What to focus on, how to train and how to roll at each stage. Timelines vary a lot between people and academies. Your instructor decides your promotions.</p>
+      <div class="chips" id="bgChips" role="group" aria-label="Choose a belt"></div>
+    </div>
+    <div id="bgBody"></div>
+  </section>
+
+  <!-- ============================== MASTERS ============================== -->
+  <section class="view" id="view-masters" role="tabpanel" aria-label="Advice from the masters">
+    <div class="card" style="margin-bottom:14px">
+      <h2>Advice from the masters</h2>
+      <p class="muted" style="margin-top:0">Lessons from some of the best practitioners and coaches in the sport, summarized in my own words from public interviews and articles. These are paraphrases, not quotations, so follow the links for their own words.</p>
+      <div class="chips" id="mChips" role="group" aria-label="Filter advice by belt"></div>
+    </div>
+    <div class="mgrid" id="mList"></div>
   </section>
 
   <!-- ============================== POSITIONS ============================== -->
@@ -316,16 +365,16 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 
 <footer>
   <div class="wrap">
-    <b>BJJ Coach v1.0.0</b> · bjj_coach_v1.0.0.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
+    <b>BJJ Coach v1.1.0</b> · bjj_coach_v1.1.0.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
   </div>
 </footer>
 
 <script>
 "use strict";
 /* =========================================================================
-   BJJ Coach v1.0.0 — application script
+   BJJ Coach v1.1.0 — application script
    ========================================================================= */
-const APP = Object.freeze({ name: "BJJ Coach", version: "1.0.0", file: "bjj_coach_v1.0.0.html", storeKey: "bjjcoach.progress.v1" });
+const APP = Object.freeze({ name: "BJJ Coach", version: "1.1.0", file: "bjj_coach_v1.1.0.html", storeKey: "bjjcoach.progress.v1" });
 
 /* ------------------------------ helpers ------------------------------ */
 const $ = (s, r = document) => r.querySelector(s);
@@ -463,6 +512,13 @@ const P = {
   standL: (x = 440) => ({ x, y: 276, t: 88, h: 88, aN: [220, 110], aF: [230, 100], lN: { to: [x - 32, G], b: -1 }, lF: { to: [x + 36, G], b: -1 } })
 };
 const mod = (base, patch) => Object.assign(base, patch);
+
+// Mount (you on top, partner on their back with head to the right). Reused by several techniques.
+const MOUNT = {
+  A: { x: 416, y: 318, t: 60, h: 55, aN: { to: [452, 334], b: 1 }, aF: { to: [458, 330], b: 1 }, lN: [-47, 182], lF: [-52, 178] },
+  B: { x: 420, y: 346, t: 0, h: 0, aN: [150, 170], aF: [145, 165], lN: { to: [350, G], b: -1 }, lF: { to: [344, G], b: -1 } }
+};
+const mtA = patch => Object.assign({}, MOUNT.A, patch), mtB = patch => Object.assign({}, MOUNT.B, patch);
 
 /* Technique library ------------------------------------------------------
    frames: { c: caption, A: pose spec (You), B: pose spec (Partner, optional),
@@ -607,11 +663,124 @@ const TECHS = [
     mistakes: ["Diving with your head down (guillotine risk).", "Reaching from too far away.", "Stopping when you hit them instead of driving through."],
     drill: "10 penetration steps solo, then 5 per side to a crash pad with a cooperative partner.",
     safety: "Partners must already know how to breakfall. Keep your head up so you don't spike your own neck."
+  },
+  {
+    id: "hipbump", name: "Hip Bump Sweep", cat: "Sweep", level: "White belt", color: "#a855f7", front: "A",
+    summary: "The natural follow-up to a failed scissor sweep, and the sweep to reach for when your partner sits back with their posture up. Sit up, post, and bump your hips into them so they fall back and you land in mount.",
+    frames: [
+      { c: "Closed guard. Your partner keeps their posture upright, so a pull-down isn't working.", A: P.guardBottom(), B: P.guardTop() },
+      { c: "Open your guard, sit up and post one hand on the mat behind you. Your other hand clamps their far arm so they can't post.", A: { x: 332, y: 346, t: 118, h: 110, aN: { to: [352, 304], b: -1 }, aF: { to: [282, 352], b: -1 }, lN: { to: [394, G], b: 1 }, lF: { to: [388, G], b: 1 } }, B: { x: 388, y: 322, t: 96, h: 92, aN: { to: [332, 322], b: -1 }, aF: { to: [326, 326], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "BUMP: drive your hips up and forward into their chest while you rotate over your posted hand. They fall back over their heels.", A: { x: 356, y: 322, t: 140, h: 128, aN: { to: [366, 278], b: 1 }, aF: { to: [294, 350], b: -1 }, lN: { to: [404, G], b: 1 }, lF: { to: [398, G], b: 1 } }, B: { x: 414, y: 316, t: 62, h: 56, aN: [120, 80], aF: [130, 90], lN: [-125, -8], lF: [-120, -10] } },
+      { c: "Follow them over and land in mount. Keep the arm trapped and get your knees tight.", A: mtA({}), B: mtB({}) }
+    ],
+    keys: ["Post on the side you want to bump toward, with your hand level with your hip.", "The bump is your hips, not your arms: lift and drive forward in one motion.", "Clamp their arm (sleeve or elbow) so they can't post to stop the fall.", "Hips follow the roll straight to mount. Don't stop to admire it."],
+    mistakes: ["Sitting up without a post, which makes you easy to push back down.", "Bumping straight up instead of forward into their chest.", "Letting go of the arm, so they post and base out."],
+    drill: "5 per side with a cooperative partner, then alternate: scissor sweep, and hip bump when they post a hand to stop it.",
+    safety: "The person being swept should fall onto their back and slap the mat. Don't post a straight arm."
+  },
+  {
+    id: "triangle", name: "Triangle Choke", cat: "Submission", level: "White belt", color: "#ef4444", front: "A",
+    summary: "A blood choke from guard. Your legs trap one of your partner's arms and their neck so the arm presses on one side of the neck and your leg on the other.",
+    frames: [
+      { c: "Closed guard. Control their posture and look for one of their arms past your hips.", A: P.guardBottom(), B: P.guardTop() },
+      { c: "Open your guard, pull their arm across and place a foot on their hip to create an angle. One arm in, one arm out.", A: { x: 330, y: 346, t: 162, h: 152, aN: { to: [338, 310], b: -1 }, aF: { to: [330, 302], b: -1 }, lN: { to: [398, 310], b: 1 }, lF: { to: [404, 320], b: 1 } }, B: { x: 382, y: 322, t: 128, h: 120, aN: { to: [322, 324], b: -1 }, aF: { to: [316, 314], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Shoot one leg high over their shoulder, behind the neck, and cross your other leg over it.", A: { x: 328, y: 346, t: 158, h: 146, aN: { to: [326, 298], b: -1 }, aF: { to: [336, 292], b: -1 }, lN: { to: [342, 276], b: 1 }, lF: { to: [372, 292], b: -1 } }, B: { x: 384, y: 322, t: 150, h: 146, aN: { to: [326, 330], b: -1 }, aF: { to: [322, 338], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Lock your legs in a figure-four, pull their head down, angle off and squeeze your knees. They tap. Release at once.", A: { x: 326, y: 346, t: 166, h: 152, aN: { to: [318, 296], b: -1 }, aF: { to: [326, 290], b: -1 }, lN: { to: [338, 274], b: 1 }, lF: { to: [352, 284], b: -1 } }, B: { x: 386, y: 324, t: 166, h: 160, aN: { to: [326, 336], b: -1 }, aF: { to: [322, 342], b: -1 }, lN: [-137, -3], lF: [-133, -6] } }
+    ],
+    keys: ["Their trapped shoulder should be against one side of their own neck. Angle off to make that happen.", "Lock a figure-four, with the ankle behind the opposite knee. Don't just cross your ankles.", "Squeeze your knees together and pull the head down with your hands.", "Keep their posture broken the whole time."],
+    mistakes: ["Staying square, so the choke is loose.", "Not trapping an arm. If both arms are out, it's not a triangle yet.", "Pulling your own legs apart while you adjust."],
+    drill: "5 per side, slowly, from a cooperative partner who leaves an arm in. Then chain: triangle to armbar to omoplata.",
+    safety: "Blood chokes act within seconds. Tap early, and release the moment your partner taps."
+  },
+  {
+    id: "kimura", name: "Kimura from Guard", cat: "Submission", level: "White belt", color: "#ef4444", front: "A",
+    summary: "A shoulder lock using a figure-four grip. It's often the answer when your partner posts a hand on your chest, and it flows into sweeps and back takes if they defend.",
+    frames: [
+      { c: "Closed guard. Your partner posts a hand on your chest or hip to keep their posture.", A: P.guardBottom(), B: P.guardTop() },
+      { c: "Sit up toward the posting arm and grab their wrist with your near hand. Pin that hand to your body.", A: { x: 332, y: 346, t: 122, h: 112, aN: { to: [348, 316], b: -1 }, aF: { to: [284, 352], b: -1 }, lN: { to: [396, G], b: 1 }, lF: { to: [390, G], b: 1 } }, B: { x: 386, y: 322, t: 104, h: 100, aN: { to: [334, 320], b: -1 }, aF: { to: [330, 326], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Wrap your other arm over their arm and grab your own wrist, making a figure-four. Keep their elbow bent.", A: { x: 334, y: 342, t: 135, h: 125, aN: { to: [344, 306], b: 1 }, aF: { to: [336, 312], b: -1 }, lN: { to: [398, G], b: 1 }, lF: { to: [392, G], b: 1 } }, B: { x: 390, y: 322, t: 112, h: 106, aN: { to: [338, 314], b: -1 }, aF: { to: [326, 332], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Hips out to the side and lean back, then rotate their wrist toward their back. Go slowly. They tap and you release.", A: { x: 336, y: 346, t: 155, h: 140, aN: { to: [352, 306], b: 1 }, aF: { to: [346, 312], b: -1 }, lN: { to: [398, G], b: 1 }, lF: { to: [394, G], b: 1 } }, B: { x: 394, y: 326, t: 128, h: 120, aN: { to: [372, 290], b: 1 }, aF: { to: [330, 336], b: -1 }, lN: [-137, -3], lF: [-133, -6] } }
+    ],
+    keys: ["Control the wrist first, then build the figure-four. Don't chase the elbow.", "Keep your partner's elbow tight to their body.", "Use your hips and body rotation. Your arms are just the connection.", "If the arm gets pulled out, follow it: sweep or take the back."],
+    mistakes: ["Letting the wrist go while setting up the grip.", "Cranking with your arms alone.", "Staying flat on your back, so there's no angle."],
+    drill: "5 per side with a partner who posts a hand. Practice both the finish and the sweep or back take.",
+    safety: "The shoulder is easily injured. Apply pressure very slowly, and tap early when someone is applying it to you."
+  },
+  {
+    id: "americana", name: "Americana from Mount", cat: "Submission", level: "White belt", color: "#ef4444", front: "A",
+    summary: "A shoulder lock from mount or side control. Pin the wrist to the mat, then slide it toward their hip like a paintbrush while the elbow stays pinned.",
+    frames: [
+      { c: "You hold mount. Keep your weight heavy and your knees tight.", A: mtA({}), B: mtB({}) },
+      { c: "Your partner pushes up with an arm. Pin their wrist to the mat with one hand and cup their elbow with the other.", A: mtA({ x: 418, y: 322, t: 25, h: 20, aN: { to: [517, 307], b: 1 }, aF: { to: [511, 338], b: 1 } }), B: mtB({ aN: [15, 80] }) },
+      { c: "Keep the elbow pinned to the mat and start sliding the wrist along the mat toward their hip.", A: mtA({ x: 420, y: 323, t: 20, h: 15, aN: { to: [490, 314], b: 1 }, aF: { to: [511, 340], b: 1 } }), B: mtB({ aN: [15, 130] }) },
+      { c: "Wrist flat toward their hip, elbow tight to your chest. Slowly lower your weight. They tap, and you release.", A: mtA({ x: 422, y: 324, t: 15, h: 10, aN: { to: [480, 332], b: 1 }, aF: { to: [511, 340], b: 1 } }), B: mtB({ aN: [15, 170] }) }
+    ],
+    keys: ["Wrist and elbow both pinned to the mat, so the arm is in a 90° 'L'.", "Slide the wrist toward their hip (the paintbrush motion), not up toward their head.", "Stay heavy on the arm with your chest as you finish.", "Only attack when they're pushing: let the arm come to you."],
+    mistakes: ["Lifting their elbow off the mat, which gives them an escape.", "Reaching for the arm and giving up mount.", "Using speed. This lock bites at very small angles."],
+    drill: "5 per side from mount, then from side control. Then drill the switch to armbar if they straighten the arm.",
+    safety: "Shoulders and elbows can be injured by a fast finish. Slow, small and controlled, always."
+  },
+  {
+    id: "crosschoke", name: "Cross-Collar Choke from Mount", cat: "Submission", level: "White belt", color: "#ef4444", front: "A",
+    summary: "The signature move of Roger Gracie, finishing the best in the world from mount. It's a gi choke where both hands cross your partner's collars, cutting off the blood to the neck.",
+    frames: [
+      { c: "Settle into mount first. Weight heavy, knees squeezed, hips low. Stabilize before you attack.", A: mtA({}), B: mtB({}) },
+      { c: "Your partner defends with their arms. Slide your first hand deep into their collar, with your thumb inside.", A: mtA({ x: 418, y: 320, t: 35, h: 30, aN: { to: [480, 342], b: 1 }, aF: { to: [452, 322], b: 1 } }), B: mtB({ aN: [110, 60], aF: [120, 70] }) },
+      { c: "Cross your second hand over the first, deep into the other collar. Thumb inside again, elbows tight.", A: mtA({ x: 424, y: 324, t: 20, h: 15, aN: { to: [480, 340], b: 1 }, aF: { to: [490, 342], b: 1 } }), B: mtB({ aN: [110, 70], aF: [120, 80] }) },
+      { c: "Lower your head toward theirs, pull your elbows to the floor and squeeze. They tap. Release at once.", A: mtA({ x: 432, y: 330, t: 5, h: -5, aN: { to: [482, 338], b: 1 }, aF: { to: [492, 340], b: 1 } }), B: mtB({ aN: [40, 20], aF: [50, 30] }) }
+    ],
+    keys: ["Stabilize the position first. Roger's first goal in mount is to stay in mount.", "Get the first grip deep and keep it there before looking for the second.", "The choke comes from your body, with your chest and elbows. It's not an arm squeeze.", "Be patient: the right moment comes when your partner reacts."],
+    mistakes: ["Attacking before mount is secure, so they bridge out.", "Shallow collar grips that give no pressure.", "Using only your arms."],
+    drill: "Start in mount and drill the grips 10 times per side without finishing, then 5 slow finishes. Positional sparring from mount (2:00).",
+    safety: "Tap early. Release the instant your partner taps. Practice chokes only with an instructor present."
+  },
+  {
+    id: "guillotine", name: "Guillotine from Guard", cat: "Submission", level: "Blue belt", color: "#ef4444", front: "A",
+    summary: "A front headlock choke that punishes your partner for dropping their head or diving forward. From guard it's one of the highest-percentage attacks.",
+    frames: [
+      { c: "Closed guard. Your partner drops their head and posture forward.", A: P.guardBottom(), B: { x: 382, y: 324, t: 128, h: 118, aN: { to: [324, 326], b: -1 }, aF: { to: [318, 332], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Sit up toward them and wrap one arm around their head and neck, with the blade of your forearm under the chin.", A: { x: 330, y: 346, t: 140, h: 128, aN: { to: [334, 292], b: -1 }, aF: { to: [322, 298], b: -1 }, lN: { to: [408, 328], b: 1 }, lF: { to: [404, 322], b: 1 } }, B: { x: 382, y: 324, t: 140, h: 134, aN: { to: [324, 330], b: -1 }, aF: { to: [318, 336], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Clasp your hands and close your guard tight so they can't pull their head out.", A: { x: 332, y: 342, t: 150, h: 138, aN: { to: [330, 296], b: -1 }, aF: { to: [320, 300], b: -1 }, lN: { to: [408, 326], b: 1 }, lF: { to: [404, 320], b: 1 } }, B: { x: 384, y: 324, t: 150, h: 146, aN: { to: [324, 332], b: -1 }, aF: { to: [318, 338], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Arch your hips up and pull your elbows back as you extend your body. They tap. Release at once.", A: { x: 334, y: 336, t: 162, h: 150, aN: { to: [324, 304], b: -1 }, aF: { to: [316, 308], b: -1 }, lN: { to: [410, 322], b: 1 }, lF: { to: [406, 316], b: 1 } }, B: { x: 386, y: 326, t: 162, h: 158, aN: { to: [326, 336], b: -1 }, aF: { to: [320, 342], b: -1 }, lN: [-137, -3], lF: [-133, -6] } }
+    ],
+    keys: ["Their head must be tight to your chest. Pull it into you.", "The choke is your forearm across the neck and the arch of your hips, not just a squeeze.", "Sit up early so the head can't escape.", "If they pull out, be ready to sweep or take the back."],
+    mistakes: ["Waiting until they've already posted their head up.", "Choking with your arms only and no hip drive.", "Leaving your elbow wide so they can slip out."],
+    drill: "5 per side, slowly. Combine with the technical stand-up escape that your partner uses, so you learn both sides.",
+    safety: "Neck chokes are dangerous. Tap early, release immediately, and never jerk or crank."
+  },
+  {
+    id: "butterfly", name: "Butterfly Sweep", cat: "Sweep", level: "Blue belt", color: "#a855f7", front: "A",
+    summary: "A seated open-guard sweep. Your hooks are inside your partner's thighs and an underhook gives control, so you can fall to your side and lift them over.",
+    frames: [
+      { c: "Seated butterfly guard: feet hooked inside their thighs, underhook on one side and a grip on the back of the neck or arm.", A: { x: 346, y: 344, t: 96, h: 92, aN: { to: [398, 302], b: -1 }, aF: { to: [392, 310], b: -1 }, lN: { to: [412, 336], b: 1 }, lF: { to: [408, 342], b: 1 } }, B: { x: 424, y: 322, t: 100, h: 98, aN: { to: [376, 306], b: -1 }, aF: { to: [372, 312], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Pull them in tight with the underhook and fall toward your underhook side, taking their weight with you.", A: { x: 342, y: 340, t: 150, h: 140, aN: { to: [392, 296], b: -1 }, aF: { to: [386, 304], b: -1 }, lN: { to: [412, 330], b: 1 }, lF: { to: [408, 336], b: 1 } }, B: { x: 414, y: 312, t: 112, h: 106, aN: { to: [372, 300], b: -1 }, aF: { to: [366, 308], b: -1 }, lN: [-137, -3], lF: [-133, -6] } },
+      { c: "Lift with the opposite hook as you roll onto your back. They go over your shoulder.", A: { x: 338, y: 346, t: 178, h: 170, aN: { to: [388, 306], b: -1 }, aF: { to: [380, 314], b: -1 }, lN: { to: [394, 296], b: 1 }, lF: { to: [388, 306], b: 1 } }, B: { x: 376, y: 284, t: 196, h: 196, aN: { to: [330, 318], b: 1 }, aF: { to: [324, 326], b: 1 }, lN: [40, 50], lF: [30, 45] } },
+      { c: "Come up on top as they land, staying on the same side to hold mount or side control.", A: mtA({}), B: mtB({}), flip: 358 }
+    ],
+    keys: ["Hooks stay inside the thighs, so you can lift and steer.", "The underhook side decides which way you fall. Fall toward it.", "Lift with the hook on the other side. Don't just roll back.", "Come up straight away. Don't let them recover guard."],
+    mistakes: ["Falling back without the underhook, which leaves them free to post.", "Lifting with both hooks at once, which kills the rotation.", "Staying on your back after the sweep."],
+    drill: "5 per side with a cooperative partner, then 3 min of positional sparring with butterfly guard vs. a passer.",
+    safety: "Whoever is swept should tuck their chin and roll or breakfall."
+  },
+  {
+    id: "bowarrow", name: "Bow-and-Arrow Choke", cat: "Submission", level: "Blue belt", color: "#ef4444", front: "A",
+    summary: "A powerful gi choke from back control. You pull a deep collar grip like a bowstring while your leg and far-side grip stretch the body.",
+    frames: [
+      { c: "Back control with hooks in and a seatbelt grip.", A: { x: 330, y: 348, t: 80, h: 76, aN: { to: [384, 292], b: -1 }, aF: { to: [376, 308], b: -1 }, lN: { to: [412, 332], b: 1 }, lF: { to: [418, 328], b: 1 } }, B: { x: 380, y: 346, t: 100, h: 95, aN: { to: [394, 290], b: -1 }, aF: { to: [398, 296], b: -1 }, lN: { to: [460, G], b: 1 }, lF: { to: [454, G], b: 1 } } },
+      { c: "Open their collar with your far hand and feed a deep grip into it, thumb inside, on the side of their neck.", A: { x: 330, y: 348, t: 100, h: 95, aN: { to: [384, 300], b: -1 }, aF: { to: [370, 314], b: -1 }, lN: { to: [412, 332], b: 1 }, lF: { to: [418, 328], b: 1 } }, B: { x: 380, y: 346, t: 105, h: 100, aN: { to: [374, 306], b: -1 }, aF: { to: [380, 310], b: -1 }, lN: { to: [460, G], b: 1 }, lF: { to: [454, G], b: 1 } } },
+      { c: "Turn onto your side and swing your far leg over their shoulder, with your other hand holding their pant leg or knee.", A: { x: 328, y: 350, t: 130, h: 120, aN: { to: [372, 308], b: -1 }, aF: { to: [380, 326], b: -1 }, lN: { to: [412, 332], b: 1 }, lF: { to: [398, 292], b: 1 } }, B: { x: 382, y: 346, t: 112, h: 106, aN: { to: [372, 314], b: -1 }, aF: { to: [378, 320], b: -1 }, lN: { to: [460, G], b: 1 }, lF: { to: [454, G], b: 1 } } },
+      { c: "Extend your hips and pull the collar like a bowstring while your leg pushes their head across. They tap, and you release.", A: { x: 326, y: 352, t: 150, h: 140, aN: { to: [364, 318], b: -1 }, aF: { to: [376, 332], b: -1 }, lN: { to: [412, 336], b: 1 }, lF: { to: [394, 296], b: 1 } }, B: { x: 384, y: 348, t: 125, h: 118, aN: { to: [376, 324], b: -1 }, aF: { to: [380, 330], b: -1 }, lN: { to: [460, G], b: 1 }, lF: { to: [454, G], b: 1 } } }
+    ],
+    keys: ["The collar grip is deep and tight to the neck before anything else.", "Your leg and your pulling arm work together. Neither one alone finishes.", "Keep the hooks in until you're set, to stop them turning in.", "Extend your hips as you pull."],
+    mistakes: ["A shallow collar grip.", "Swinging the leg early and losing back control.", "Pulling with the arm alone."],
+    drill: "5 per side, slowly, from back control. Pair it with the rear-naked choke so you can switch between them.",
+    safety: "Gi chokes close fast. Tap early, release instantly, and practice only under supervision."
   }
 ];
 // Pre-resolve all poses once (IK solved at load; O(frames) not O(frames × fps)).
 for (const T of TECHS) for (const f of T.frames) {
   f.pA = S(f.A); f.pB = f.B ? S(f.B) : null;
+  if (f.flip) { f.pA = mirrorPose(f.pA, f.flip); if (f.pB) f.pB = mirrorPose(f.pB, f.flip); } // flip: mirror this frame about x = f.flip
   f.tr = f.tr || 1100; f.hold = f.hold || 1500;
 }
 
@@ -748,7 +917,8 @@ const Anim = (() => {
    LEARN view
    ========================================================================= */
 const CATS = ["All", "Solo drill", "Escape", "Sweep", "Submission", "Takedown"];
-let activeCat = "All";
+const LEVELS = ["All levels", "White belt", "Blue belt"];
+let activeCat = "All", activeLvl = "All levels";
 const TIPS = [
   "Tap early and tap often. Nobody gets promoted for surviving a submission.",
   "Position before submission: secure control first, then attack.",
@@ -760,9 +930,19 @@ const TIPS = [
   "Ask your training partners questions after rounds. It's the fastest way to learn.",
   "Consistency beats intensity: three steady classes a week beats one exhausting one.",
   "Your guard is your legs. Keep your knees and feet between you and your partner.",
-  "When you're stuck, go back to basics: frame, shrimp, recover guard."
+  "When you're stuck, go back to basics: frame, shrimp, recover guard.",
+  "Roger Gracie's mount advice: stabilize the position first, then attack.",
+  "Marcelo Garcia's view: mat time beats almost everything. Keep showing up.",
+  "Saulo Ribeiro's order of play: survive, escape, then attack.",
+  "Bernardo Faria: pick one to three moves and master them over months, not days.",
+  "Danaher: lower belts are great partners. You can experiment without panic.",
+  "Rickson Gracie: train your breathing. Calm breath, calm mind.",
+  "Gordon Ryan: positional sparring takes the pressure off, because if you lose you just reset.",
+  "Carlos Lemos: consistency over intensity."
 ];
 function renderFilters() {
+  const lv = $("#levels"); lv.textContent = "";
+  for (const l of LEVELS) lv.append(el("button", { class: "chip", "aria-pressed": l === activeLvl ? "true" : "false", text: l, onclick: () => { activeLvl = l; renderFilters(); renderList(); } }));
   const box = $("#filters"); box.textContent = "";
   for (const c of CATS) box.append(el("button", { class: "chip", "aria-pressed": c === activeCat ? "true" : "false", text: c, onclick: () => { activeCat = c; renderFilters(); renderList(); } }));
 }
@@ -770,6 +950,7 @@ function renderList() {
   const box = $("#techList"); box.textContent = "";
   for (const t of TECHS) {
     if (activeCat !== "All" && t.cat !== activeCat) continue;
+    if (activeLvl !== "All levels" && t.level !== activeLvl) continue;
     box.append(el("button", { class: "titem", "aria-current": Anim.current === t ? "true" : "false", onclick: () => selectTech(t.id, true) },
       el("span", { class: "dot", style: "background:" + t.color }),
       el("div", null, el("b", { text: t.name }), el("span", { text: t.cat + " · " + t.level })),
@@ -861,7 +1042,7 @@ const Timer = (() => {
     $("#tStart").disabled = state === "run";
     $("#tStart").textContent = state === "paused" ? "▶ Resume" : "▶ Start";
     $("#tPause").disabled = state !== "run"; $("#tSkip").disabled = !(state === "run" || state === "paused");
-    document.title = state === "run" ? fmt(remain) + " · " + ph.textContent + " — BJJ Coach v1.0.0" : "BJJ Coach v1.0.0";
+    document.title = state === "run" ? fmt(remain) + " · " + ph.textContent + " — BJJ Coach v1.1.0" : "BJJ Coach v1.1.0";
   }
   function readCfg() {
     const w = parse($("#fWork").value), r = parse($("#fRest").value) ?? ($("#fRest").value.trim() === "0" ? 0 : null);
@@ -890,7 +1071,9 @@ const PRESETS = [
   { n: "Rolling 5:00 / 1:00 ×5", w: 300, r: 60, k: 5 },
   { n: "Positional 1:00 / 0:15 ×8", w: 60, r: 15, k: 8 },
   { n: "Comp sim 6:00 / 2:00 ×3", w: 360, r: 120, k: 3 },
-  { n: "Conditioning 0:30 / 0:15 ×10", w: 30, r: 15, k: 10 }
+  { n: "Conditioning 0:30 / 0:15 ×10", w: 30, r: 15, k: 10 },
+  { n: "Specific sparring 3:00 / 0:30 ×8", w: 180, r: 30, k: 8 },
+  { n: "Pace rounds 6:00 / 1:00 ×4", w: 360, r: 60, k: 4 }
 ];
 
 /* Session builder ---------------------------------------------------------- */
@@ -901,16 +1084,41 @@ const BLOCKS = {
   spar: [["Positional sparring: escape mount (1:00 rounds)", 6], ["Positional sparring: closed guard sweep vs pass", 6], ["Flow roll at 50% intensity", 6], ["Live rolls (5:00 rounds)", 10]],
   cool: [["Cool-down stretch: hips, hamstrings, neck", 4], ["Notes: one thing that worked, one to fix", 1]]
 };
+// Belt-aware pools: [label, minutes, optional technique id for the "watch" link]
+const LV = {
+  white: { tech: BLOCKS.partnerTech.concat([["Hip bump sweep — 5/side", 5, "hipbump"], ["Kimura from guard — 5/side (slow)", 5, "kimura"], ["Americana from mount — 5/side (slow)", 5, "americana"], ["Cross-collar choke from mount — grips ×10/side", 5, "crosschoke"]]), solo: BLOCKS.soloTech, spar: BLOCKS.spar },
+  blue: {
+    tech: [["Guillotine from guard — 5/side (slow)", 5, "guillotine"], ["Butterfly sweep — 5/side", 5, "butterfly"], ["Bow-and-arrow from back — 5/side", 5, "bowarrow"], ["Triangle to armbar to omoplata chain — 5/side", 6, "triangle"], ["Knee-slice pass vs. closed and open guard — 5/side", 6], ["Arm drag to back take — 5/side", 5], ["Single-leg to double-leg chain — 5/side", 6, "doubleleg"]],
+    solo: [["Shadow drill: guard-retention hip heists", 5], ["Solo complex: bridge, shrimp, technical stand-up", 5, "standup"], ["Visualize 3 passes and write notes", 4], ["Mobility flow: hips and shoulders", 5]],
+    spar: [["Positional: pass vs. retain guard (2:00 rounds)", 8], ["Specific sparring from half guard (3:00 rounds)", 9], ["Flow roll with a lower belt, trying new moves", 6], ["Live rounds (5:00)", 10]]
+  },
+  purple: {
+    tech: [["Inversion / berimbolo entries — 5/side", 6], ["Leg-drag pass vs. De La Riva — 5/side", 6], ["X-guard sweeps — 5/side", 6], ["Back-attack chain: seatbelt, hooks, choke", 6, "rnc"], ["Ashi garami entries and defences (supervised)", 6], ["Takedown chain: 2 setups + 1 finish", 6, "doubleleg"], ["Chain drill: pull guard, sweep, pass, submit", 8]],
+    solo: [["Shadow chain: sweep, pass, finish", 6], ["Neck-safe inversion mobility", 5], ["Grip strength + pull-ups", 6], ["Review notes or film of your last rolls", 5]],
+    spar: [["Specific sparring from your A-game positions (3:00)", 9], ["Partner fully defends your A-game, so you find the next option (3:00)", 9], ["Pace-change rounds: 30 s fast, 90 s heavy", 8], ["Live rounds (6:00)", 12]]
+  },
+  brown: {
+    tech: [["Detail drilling on your top 3 techniques: grips, angles, weight", 10], ["Pass vs. inversions and leg-lock guards", 8], ["Leg-lock defence rounds (rule-set permitting)", 8], ["Teach a 10-minute segment to a newer student", 10], ["Close the holes: start in your worst positions (2:00 rounds)", 8]],
+    solo: [["Shadow your top 3 techniques with perfect form", 8], ["Defensive mobility: hips, thoracic spine, neck", 6], ["Write game-plan notes", 6], ["Strength block: pull, hinge, carry", 10]],
+    spar: [["Specific: start in your worst bottom position (3:00)", 9], ["Round with a black belt, testing one idea", 8], ["Competition-style rounds (6:00)", 12], ["Flow roll to relax, then reset", 6]]
+  },
+  black: {
+    tech: [["Fundamentals review: shrimp, bridge, stand-up, then one core technique in full detail", 10], ["Cross-training block: wrestling or judo throws", 15], ["Teach and drill a newer student's weakest position", 10], ["Study session: one concept you don't know well", 10], ["Leg-lock or no-gi system drilling (supervised)", 10]],
+    solo: [["Ground-movement flow for longevity", 8], ["Breathing practice: diaphragmatic and percussive", 5], ["Class planning and study", 8], ["Strength + mobility", 12]],
+    spar: [["Roll with every belt: same quality, different intent", 12], ["Specific sparring in unfamiliar positions", 9], ["Light flow rolling for longevity", 8], ["Competition-style round (if you compete)", 10]]
+  }
+};
 let lastPlan = [];
 function buildPlan() {
   const len = +$("#sLen").value, partner = $("#sMode").value === "partner";
+  const L = LV[$("#sLvl").value] || LV.white;
   const pick = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (crypto.getRandomValues(new Uint32Array(1))[0]) % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
   let plan = [];
   plan.push(...BLOCKS.warm.slice(0, len >= 45 ? 6 : len >= 30 ? 5 : 3));
-  const techPool = partner ? BLOCKS.partnerTech : BLOCKS.soloTech;
+  const techPool = partner ? L.tech : L.solo;
   const tech = pick(techPool, len >= 60 ? 4 : len >= 45 ? 3 : 2);
   plan.push(...tech);
-  if (partner) plan.push(...BLOCKS.spar.slice(0, len >= 60 ? 4 : len >= 45 ? 3 : len >= 30 ? 2 : 1));
+  if (partner) plan.push(...L.spar.slice(0, len >= 60 ? 4 : len >= 45 ? 3 : len >= 30 ? 2 : 1));
   plan.push(...BLOCKS.cool);
   // Trim/scale the session to the requested length.
   let total = plan.reduce((s, p) => s + p[1], 0);
@@ -934,25 +1142,35 @@ const BELTS = [
   { id: "white", name: "White belt", color: "#f8fafc", goal: "Survive, escape and learn the core positions. Typically 1–2+ years.", items: [
     ["w1", "Breakfalls, shrimp, bridge, technical stand-up", "breakfall"], ["w2", "Mount escapes: upa (trap & roll)", "upa"], ["w3", "Mount escape: elbow-knee", "elbowknee"],
     ["w4", "Side control escapes: frame, shrimp to guard / turn to knees"], ["w5", "Back escape: protect the neck, slide to the mat side"], ["w6", "Closed guard: posture breaking and control"],
-    ["w7", "Scissor sweep", "scissor"], ["w8", "Hip bump sweep"], ["w9", "Armbar from closed guard", "armbar"], ["w10", "Triangle choke from guard"], ["w11", "Kimura from guard"],
-    ["w12", "Cross-collar choke from guard / mount"], ["w13", "Americana from mount / side control"], ["w14", "Rear-naked choke from back control", "rnc"],
+    ["w7", "Scissor sweep", "scissor"], ["w8", "Hip bump sweep", "hipbump"], ["w9", "Armbar from closed guard", "armbar"], ["w10", "Triangle choke from guard", "triangle"], ["w11", "Kimura from guard", "kimura"],
+    ["w12", "Cross-collar choke from mount", "crosschoke"], ["w13", "Americana from mount / side control", "americana"], ["w14", "Rear-naked choke from back control", "rnc"],
     ["w15", "Guard passing basics: posture, knee cut, toreando"], ["w16", "Double-leg takedown", "doubleleg"], ["w17", "Single-leg takedown / pulling guard safely"],
     ["w18", "Maintaining mount, side control and back control"]
   ] },
   { id: "blue", name: "Blue belt", color: "#2563eb", goal: "Build a guard game and connect techniques into chains. Typically 2–3 years.", items: [
-    ["b1", "Half guard: underhook, knee shield, sweeps"], ["b2", "Open guards: butterfly, spider/lasso (gi), De La Riva basics"], ["b3", "Guard retention and recovery"],
-    ["b4", "Submission chains: armbar ↔ triangle ↔ omoplata"], ["b5", "Collar chokes: bow-and-arrow, Ezekiel, loop"], ["b6", "Back takes from turtle and half guard"],
-    ["b7", "Passing pressure: over-under, smash, long step"], ["b8", "Straight ankle lock (rules-legal)"], ["b9", "Escapes from common submissions"]
+    ["b1", "Half guard: underhook, knee shield, sweeps"], ["b2", "Open guards: butterfly (and sweep), spider/lasso (gi), De La Riva basics", "butterfly"], ["b3", "Guard retention and recovery"],
+    ["b4", "Submission chains: armbar ↔ triangle ↔ omoplata"], ["b5", "Collar chokes: bow-and-arrow, Ezekiel, loop", "bowarrow"], ["b6", "Back takes from turtle and half guard"],
+    ["b7", "Passing pressure: over-under, smash, long step"], ["b8", "Straight ankle lock (rules-legal)"], ["b9", "Escapes from common submissions"],
+    ["b10", "Guillotine from guard and front headlock", "guillotine"], ["b11", "Knee-slice pass to side control and mount"], ["b12", "Arm drag to back take"],
+    ["b13", "Wrestle up from bottom: single-leg, dump, technical stand-up to takedown"], ["b14", "Takedown chain: double, single, ankle pick"], ["b15", "Defend the triangle, armbar and kimura"],
+    ["b16", "Positional sparring on your weakest position for 4 weeks"], ["b17", "Help a new white belt learn a technique"]
   ] },
   { id: "purple", name: "Purple belt", color: "#7c3aed", goal: "Develop a personal style; start teaching and refining timing.", items: [
     ["p1", "An 'A-game': a guard, pass and submission sequence you can hit on anyone"], ["p2", "Transitions and scrambles"], ["p3", "Leg entanglements (as rules and experience allow)"],
-    ["p4", "Counter-attacks and reactions"], ["p5", "Help coach and teach beginners"]
+    ["p4", "Counter-attacks and reactions"], ["p5", "Help coach and teach beginners"],
+    ["p6", "Passing system: 2 styles (pressure and speed) with finishes"], ["p7", "Guard system: 2 primary guards plus a backup"], ["p8", "Back-attack system: 2 chains to choke or arm attack"],
+    ["p9", "Ashi garami basics and leg-lock defence (supervised)"], ["p10", "Inversions and berimbolo basics"], ["p11", "Grip fighting: counter-grips and stripping"],
+    ["p12", "Takedown A-game: 2 setups and a finish"], ["p13", "Scramble recovery: get back to base from any bad spot"], ["p14", "Compete or run competition-style rounds"], ["p15", "Teach a class segment"]
   ] },
   { id: "brown", name: "Brown belt", color: "#92400e", goal: "Polish, efficiency and closing gaps in your game.", items: [
-    ["br1", "Closing holes in every position"], ["br2", "Strategy: game plans for different body types"], ["br3", "High-level timing and pressure"]
+    ["br1", "Closing holes in every position"], ["br2", "Strategy: game plans for different body types"], ["br3", "High-level timing and pressure"],
+    ["br4", "Guard retention against top-level passing: hip heist, frames, recover"], ["br5", "Submission chains including leg locks (within your rules)"], ["br6", "Pass your three worst guards reliably"],
+    ["br7", "Pace control: use fast and slow phases deliberately"], ["br8", "Plan and teach a full class"], ["br9", "Roll with all belts: lower to experiment, higher to test"], ["br10", "Build an injury-prevention and longevity routine"]
   ] },
   { id: "black", name: "Black belt", color: "#111827", goal: "Mastery of the fundamentals, and the beginning of a lifelong study.", items: [
-    ["bk1", "Teach the full curriculum clearly"], ["bk2", "Keep learning: every position, every day"]
+    ["bk1", "Teach the full curriculum clearly"], ["bk2", "Keep learning: every position, every day"],
+    ["bk3", "Mentor purple and brown belts"], ["bk4", "Keep testing yourself against high-level partners"], ["bk5", "Adapt your game to your age and body"],
+    ["bk6", "Cross-train: wrestling, judo or leg-lock systems"], ["bk7", "Keep the mats safe, respectful and welcoming"]
   ] }
 ];
 function renderBelts() {
@@ -1034,6 +1252,22 @@ const GLOSS = [
   ["Tap", "Signalling submission by tapping your partner or the mat, or saying 'tap'."],
   ["Toreando", "A standing pass that controls the legs and steers them to the side."],
   ["Triangle", "A choke using your legs around the neck and one of the opponent's arms."],
+  ["A-game", "The few positions and techniques you rely on most and have trained the hardest."],
+  ["Arm drag", "Pulling an opponent's arm across your body to get behind them or break their balance."],
+  ["Ashi garami", "A family of leg entanglements used to attack the legs. Learn the defences and your rule-set first."],
+  ["Berimbolo", "An inversion from De La Riva guard that spins you under the opponent toward their back."],
+  ["Body triangle", "Back control with your legs locked around the torso instead of hooks."],
+  ["Flow roll", "Light, cooperative sparring focused on movement and ideas, not winning."],
+  ["Guard retention", "Keeping your guard from being passed by using frames, hips and legs."],
+  ["Heel hook", "A dangerous leg lock twisting the heel. It's illegal in many rule-sets at lower belts. Learn only with an instructor."],
+  ["Hip bump sweep", "A sweep from closed guard: sit up, post and bump your hips into your partner to land in mount."],
+  ["Kuzushi", "Breaking the opponent's balance so a technique works with little effort."],
+  ["Leg drag", "A pass that drags the opponent's leg across your hip to get to side control."],
+  ["Positional sparring", "Sparring from a set starting position, where the loser just resets."],
+  ["Specific sparring", "Sparring from a chosen position with a goal, so you get more reps in what you want to improve."],
+  ["Sprawl", "Throwing your legs back and hips down to defend a takedown."],
+  ["Stack pass", "A guard pass that lifts the opponent's hips and stacks them onto their shoulders."],
+  ["X-guard", "An open guard where you sit underneath and control the opponent's leg with a hook, sweeping them."],
   ["Turtle", "A defensive position on your knees and elbows."]
 ];
 function renderStatic() {
@@ -1048,33 +1282,229 @@ function renderStatic() {
 }
 function renderGloss(q) {
   const box = $("#gloss"); box.textContent = ""; q = q.trim().toLowerCase();
+  if (!GLOSS._sorted) { GLOSS.sort((a, b) => a[0].localeCompare(b[0])); GLOSS._sorted = true; }
   const hits = GLOSS.filter(([t, d]) => !q || t.toLowerCase().includes(q) || d.toLowerCase().includes(q));
   for (const [t, d] of hits) box.append(el("div", { class: "card" }, el("b", { text: t }), el("span", { class: "muted", style: "font-size:14px", text: d })));
   if (!hits.length) box.append(el("p", { class: "muted", text: "No matching terms." }));
 }
 
+
+/* =========================================================================
+   BELT GUIDE + MASTERS
+   ========================================================================= */
+const BELT_GUIDE = {
+  white: { title: "White belt: survive and learn the map", years: "Typically 1–2+ years",
+    mindset: ["Your job is to stay safe, keep showing up and survive. Everyone is clumsy at first.", "Leave your ego at the door. Tapping is how you learn a position.", "Judge progress by what you can now escape, not by who you tap.", "Ask questions, and write two or three notes after class."],
+    focus: ["The positional hierarchy and the main pins: mount, side control, back, knee on belly.", "Survival and escapes before submissions, especially from mount, side control and back.", "Guard basics: posture breaking, hip escape, simple sweeps, one or two submissions.", "Takedown basics and safe falling.", "Framing and basic grip fighting."],
+    methods: ["Drill more than you spar. Repetition builds the movement.", "Use positional sparring: start in a bad position and work to escape.", "Do 5–10 minutes of solo movement at home: shrimp, bridge, technical stand-up.", "Learn one technique per class deeply instead of three superficially.", "Review and visualize after class."],
+    rolling: ["Roll at 50–70% intensity and flow-roll with experienced partners.", "Protect your neck and arms, and tap early.", "Don't spaz. Breathe, frame, escape.", "Try one thing per round."],
+    body: ["Mobility for hips, hamstrings, neck and shoulders.", "Basic cardio and bodyweight strength: push-ups, pull-ups, squats.", "Two to three classes a week is plenty. Rest days matter."],
+    traps: ["Muscling everything and gassing out.", "Chasing submissions from bad positions.", "Training through pain and skipping warm-ups."],
+    ready: ["You can escape mount, side control and back against a similar-sized partner.", "You keep a basic guard and can recover when passed.", "You know the basic submissions, and how to tap and release safely."] },
+  blue: { title: "Blue belt: build your toolkit", years: "Typically 2–4 years",
+    mindset: ["The 'blue belt blues' are real. Progress feels slower, so keep showing up.", "Be a good partner: controlled, safe, not spazzy.", "Build habits, not highlights."],
+    focus: ["Guard systems: closed, half, butterfly and a basic open guard.", "Passing fundamentals: pressure, knee slice and over-under.", "Submission chains such as armbar to triangle to omoplata, collar chokes and the guillotine.", "Back attacks: from guard, turtle and arm drag.", "Takedowns: double, single and a safe guard pull.", "Defending submissions and surviving against higher belts."],
+    methods: ["Drill chains of three techniques: if A fails, B.", "Do positional sparring on your weakest position.", "Do specific sparring: start from a position and play for it.", "Film a roll or write notes to spot patterns."],
+    rolling: ["Experiment: try one new idea each round.", "Roll with smaller, bigger, higher and lower belts.", "Start from bad positions on purpose and practise escapes.", "Stay relaxed under pressure and manage your pace."],
+    body: ["Add one or two strength sessions per week: hinge, pull, push, carry.", "Prehab for shoulders, knees and neck.", "Keep a cardio base with a couple of easy sessions."],
+    traps: ["Building your game on white-belt-only tricks.", "Getting stuck in one position.", "Comparing yourself to others, burning out or ignoring injuries."],
+    ready: ["Your guard is hard for blue belts to pass and you can sweep or submit.", "You can chain two or three techniques and defend common submissions.", "You help beginners safely."] },
+  purple: { title: "Purple belt: develop your game", years: "Varies widely, often 2–5 years",
+    mindset: ["Purple is the belt of exploration. You have enough tools to build a style.", "Connect techniques into systems so you stay a threat wherever the roll goes.", "Teaching exposes the gaps in your understanding."],
+    focus: ["Define your A-game: one guard, one pass, one takedown and one back or finishing system.", "Systems over moves: if X fails, you know Y and Z.", "Leg entanglement basics within your gym's rules. Learn the defence first.", "Inversions, transitions and scrambles.", "Grip fighting and counter-grips.", "Competition or competition-style rolling."],
+    methods: ["Chain drilling: four or five moves in sequence under light resistance.", "Specific sparring from your A-game positions, with partners told to defend.", "Develop a B-game, a second guard or pass, so you're not one-dimensional.", "Roll with lower belts to try new techniques and with higher belts to test them."],
+    rolling: ["Impose your game, but keep it adaptable.", "Practise pace changes: slow and heavy, then fast scrambles.", "Roll with bigger partners to refine technique over strength."],
+    body: ["Strength and conditioning twice a week, mobility daily.", "Manage training load, especially around competition.", "Sleep and recovery become the limiting factor."],
+    traps: ["Collecting techniques without finishing them.", "Playing only your favourite position and never fixing holes.", "Relying on athleticism over technique."],
+    ready: ["You can impose a game plan against blue belts and give purple belts problems.", "Your defence has no obvious holes.", "You can teach basics clearly."] },
+  brown: { title: "Brown belt: refine and close the holes", years: "Often 1–3 years",
+    mindset: ["Quality over quantity: refine what you already do.", "Your job is to remove the obvious holes in your game.", "Be a role model on the mats."],
+    focus: ["Defensive completeness: pass defence, guard retention, escapes from every pin.", "Tighten the finishing details of your top five techniques.", "Passing against every major guard.", "Leg-lock defence and attacks within your ruleset.", "Strategy: pace control and adapting to body types.", "Teaching and mentoring."],
+    methods: ["Drill your A-game techniques in detail: grips, angles, weight distribution.", "Do specific sparring from the positions you lose most.", "Plan class segments. Teaching clarifies your own understanding.", "Cross-train with wrestling, judo and leg-lock rounds."],
+    rolling: ["Alternate heavy-pressure and fast-pace rounds.", "Roll with black belts to test, and with lower belts to experiment and stay generous.", "Review rolls and fix one recurring mistake per month."],
+    body: ["Prioritize recovery: mobility, deload weeks and injury prevention.", "Keep a steady strength routine and manage wear and tear."],
+    traps: ["Complacency: believing you've arrived.", "Training too hard and getting injured just before black belt.", "Ignoring your weakest area."],
+    ready: ["Your A-game is a real problem for black belts.", "You have few obvious holes and can teach a full class.", "Your instructor trusts you to lead."] },
+  black: { title: "Black belt: the long game begins", years: "A lifetime",
+    mindset: ["Black belt marks your passage into training adulthood. It isn't the finish line.", "Teach, but stay a student.", "Keep the mats safe and welcoming."],
+    focus: ["Mastery of fundamentals: make the basic advanced and the advanced simple.", "Continuous learning: new guards, leg locks, wrestling and other arts.", "Adapt your game to your age, injuries and body.", "Coach and mentor, giving feedback with care.", "Culture: etiquette, respect and safety."],
+    methods: ["Keep a training log of techniques, rolls and injuries.", "Cross-train and attend seminars. Train with higher-level athletes.", "Set challenges, like specific rounds against younger or stronger partners, to stay sharp."],
+    rolling: ["Use rolls to teach, but don't stop testing yourself.", "Spend time in new positions and be a student in unfamiliar areas."],
+    body: ["Longevity first: strength, mobility, sleep and moderated intensity.", "Learn when to skip a round."],
+    traps: ["Stagnation: teaching the same curriculum and never learning.", "Ego: refusing to tap or to try new things.", "Ignoring pain until a small injury becomes serious."],
+    ready: ["There's no next belt. The standard is your own. Further degrees reward years of training and service, and are set by your federation."] }
+};
+const BELT_META = [["white", "White", "#f8fafc"], ["blue", "Blue", "#2563eb"], ["purple", "Purple", "#7c3aed"], ["brown", "Brown", "#92400e"], ["black", "Black", "#111827"]];
+// [name, belt, area, one-line description, optional animated technique id]
+const STUDY = [
+  ["Shrimp and bridge", "white", "Escape", "The two movements behind almost every escape.", "shrimp"],
+  ["Upa and elbow-knee escapes", "white", "Escape", "Get out from mount and recover guard.", "upa"],
+  ["Scissor and hip bump sweeps", "white", "Sweep", "Two linked closed-guard sweeps for when they post or sit back.", "hipbump"],
+  ["Armbar, triangle and kimura", "white", "Submission", "The guard submissions that feed each other.", "armbar"],
+  ["Americana and cross choke from mount", "white", "Submission", "Finishing from your best pin, after stabilizing it.", "crosschoke"],
+  ["Rear-naked choke", "white", "Submission", "The simplest finish from back control.", "rnc"],
+  ["Double-leg takedown", "white", "Takedown", "Change levels, penetrate and finish on top.", "doubleleg"],
+  ["Guillotine", "blue", "Submission", "Punish heads that drop forward.", "guillotine"],
+  ["Butterfly sweep", "blue", "Sweep", "A seated open-guard sweep with hooks and an underhook.", "butterfly"],
+  ["Bow-and-arrow choke", "blue", "Submission", "A deep-collar choke from the back.", "bowarrow"],
+  ["Half guard: underhook and knee shield", "blue", "Guard", "Survive, sweep or come up from the bottom of half guard."],
+  ["Knee-slice pass", "blue", "Passing", "Slide your knee across their thigh to side control."],
+  ["Over-under and smash passing", "blue", "Passing", "Heavy passing that pins the hips first."],
+  ["Arm drag to the back", "blue", "Back", "A simple way to get behind a standing or seated partner."],
+  ["Omoplata and the armbar–triangle chain", "blue", "Submission", "Connect your guard attacks so a defence opens the next one."],
+  ["Straight ankle lock", "blue", "Leg lock", "The safest leg attack. Check your rule-set and learn it with an instructor."],
+  ["X-guard and single-leg X", "purple", "Guard", "Sweeping from underneath their legs."],
+  ["De La Riva and reverse De La Riva", "purple", "Guard", "Hooks and grips that disrupt a passer's base."],
+  ["Berimbolo and back takes", "purple", "Guard", "Invert and spin to their back."],
+  ["Leg-drag pass", "purple", "Passing", "Drag the leg across your hip to a heavy pin."],
+  ["Toreando and long-step passing", "purple", "Passing", "Fast passing with leg control."],
+  ["Ashi garami and 50/50 basics", "purple", "Leg lock", "Entanglements. Learn the defence before the attack, and learn it supervised."],
+  ["Deep half guard", "purple", "Guard", "An underneath system for sweeps and back takes."],
+  ["Back-attack chains", "purple", "Back", "Seatbelt, hooks, body triangle and two finishing options."],
+  ["Front-headlock attacks: darce and anaconda", "purple", "Submission", "Chokes from a front headlock or sprawl."],
+  ["Wrestling-up and scrambles", "purple", "Takedown", "Get to your feet or top from awkward positions."],
+  ["Dynamic passing against inversions", "brown", "Passing", "Stay ahead of rolling and spinning guards."],
+  ["Leg-lock defence and finishing mechanics", "brown", "Leg lock", "Defend first, attack second, and stay inside your ruleset."],
+  ["Pressure passing against butterfly and X-guard", "brown", "Passing", "Neutralize hooks and kill the underhook."],
+  ["Guard retention against leg-drag passers", "brown", "Guard", "Frames and hip movement to keep your legs between you and them."],
+  ["Wrestling-based takedowns", "brown", "Takedown", "Ankle pick, snap-down and body lock."],
+  ["Game plans for different body types", "brown", "Strategy", "Adapt your game to taller, heavier or faster partners."],
+  ["Teaching and drill design", "brown", "Teaching", "Plan a class: warm-up, technique, drill, positional sparring."],
+  ["Principles: leverage, frames, connection", "black", "Principles", "Teach the 'why' so techniques transfer."],
+  ["Curriculum design", "black", "Teaching", "Sequence techniques so students learn in a logical order."],
+  ["Cross-sport study: judo, wrestling, sambo", "black", "Takedown", "New entries and grips to refresh your game."],
+  ["Adapting your game to age and injuries", "black", "Strategy", "Lower-impact positions, heavier use of frames and angles."],
+  ["Competition coaching", "black", "Strategy", "Game plans, corner work and handling nerves."]
+];
+// Advice from public sources, paraphrased (not verbatim). Belts: w b p r k = white blue purple brown black.
+const MASTERS = [
+  { who: "Hélio Gracie", role: "Co-founder of Gracie jiu-jitsu (1913–2009)", pts: [
+      ["Seek maximum efficiency: the least effort for the biggest result. Leverage beats brute force.", "wbprk"],
+      ["Patience and control: stay calm and let the opponent tire, and gain control before trying to finish.", "wbprk"],
+      ["Face the toughest training partners head-on. That's how your jiu-jitsu gets tested and evolves.", "bprk"]],
+    src: [["Gracie philosophy: efficiency, patience, control", "https://gracieyoungsville.com/gracie-philosophy/"], ["GracieMag: 10 lessons from Hélio", "https://www.graciemag.com/?p=101416"]] },
+  { who: "Rickson Gracie", role: "Legendary undefeated competitor; breathing and flow", pts: [
+      ["Treat breathing as a core skill. Breathe from the diaphragm. The Gracie family used percussive breathing: one normal inhale, then several short sharp exhales.", "wbprk"],
+      ["Rickson says breath training comes before technique. Controlled breathing is the base of staying calm under pressure.", "wbprk"]],
+    src: [["BJJ Eastern Europe: Rickson on breathing", "https://www.bjjee.com/articles/rickson-gracie-tells-joe-rogan-about-how-he-controls-his-breathing/"], ["The Gracie breathing method", "https://www.bjjee.com/articles/gracie-family-best-kept-secret-breathing-method-when-doing-jiu-jitsu/"]] },
+  { who: "Roger Gracie", role: "14× world champion; the master of basics", pts: [
+      ["Stabilize first. In mount his first goal is to stay there, and only then does he attack.", "wbprk"],
+      ["Basics win at the highest level. He kept finishing elite black belts with the simple cross choke.", "wbprk"],
+      ["You don't need 200 techniques. The ones you're truly good at can be counted on your hands.", "bprk"],
+      ["Perfecting a move takes years of insisting on it. He says his mount choke wasn't reliable at black belt and took many years to perfect.", "prk"]],
+    src: [["3 tips from Roger on mount attack", "https://graciebarra.com/gb-news/mount-attack"], ["Roger explains why his jiu-jitsu is 'basic'", "https://bjjdoc.com/?p=20544"], ["Is it better to be good at a few moves?", "https://graciebarra.com/gb-news/gb-student-question-is-it-better-to-be-good-at-just-a-few-moves"], ["Advice from Roger (GracieMag, via BJJEE)", "https://www.bjjee.com/?p=65995"]] },
+  { who: "Marcelo Garcia", role: "5× world champion, 4× ADCC champion", pts: [
+      ["Mat time matters most. He prefers doing jiu-jitsu to other training and has said he barely lifts weights.", "wbprk"],
+      ["Quality over quantity: you don't have to learn every technique. Make a few work.", "bprk"],
+      ["Train gi and no-gi together. Each helps the other.", "bprk"],
+      ["Spend a lot of training time in transitions. Don't let your ego freeze you into holding positions (as described by Josh Waitzkin).", "bprk"],
+      ["In competition, go in to give everything you have and don't let anyone else decide the match.", "prk"]],
+    src: [["On training philosophy (BJJ Doc)", "https://bjjdoc.com/?p=12729"], ["Quality over quantity (Sportskeeda)", "https://sportskeeda.com/mma/news-bjj-legend-marcelo-garcia-preaches-quality-quantity-comes-techniques-you-don-t-them"], ["Transitions (BJJ Doc)", "https://bjjdoc.com/?p=16190"], ["Competition advice (Jits Magazine)", "https://jitsmagazine.com/marcelo-garcia-shares-his-best-advice-for-competitors"]] },
+  { who: "John Danaher", role: "Coach known for systematic, concept-driven teaching", pts: [
+      ["Don't set 'get a black belt' as your goal. Aim to develop real skill.", "wbprk"],
+      ["Lower-belt partners are valuable: you can try new techniques with less panic and sharpen them.", "bprk"],
+      ["Think long-term. Most of your jiu-jitsu life will be spent as a black belt, so don't obsess over how long a belt takes.", "wbprk"],
+      ["Use the positional hierarchy to organize your learning: escape bad positions and work toward better ones.", "wb"]],
+    src: [["Don't lower your standards (BJJ Doc)", "https://bjjdoc.com/?p=11348"], ["Training with lower belts", "https://www.bjjee.com/articles/john-danaher-goes-deep-into-the-value-of-training-with-lower-belts/"], ["Advice on the long road (BJJEE)", "https://www.bjjee.com/?p=63906"]] },
+  { who: "Saulo Ribeiro", role: "6× world champion; author of Jiu-Jitsu University", pts: [
+      ["Survive first by getting into positions where you don't need muscle to protect yourself. Then escape, then attack.", "wb"],
+      ["Getting onto your side instead of lying flat is the first step in surviving pins.", "w"],
+      ["Knowing a lot of jiu-jitsu isn't the same as being able to do it. Training is what bridges the gap.", "wbprk"]],
+    src: [["Surviving and escaping, from Jiu-Jitsu University", "https://youjiujitsu.com/bjj-escapes-why-surviving-and-escaping-is-the-foundation-of-good-bjj"], ["Training lessons list (mentions Saulo)", "https://www.crazy88mma.com/?p=164"]] },
+  { who: "Gordon Ryan", role: "ADCC champion and no-gi specialist", pts: [
+      ["As a white or blue belt, put escapes first (from pins and from submissions) to build the confidence to attack later.", "wb"],
+      ["From blue to purple, start to connect your escapes with attacks so defence flows into offence.", "bp"],
+      ["He trains with skilled lower belts to expose his weaknesses, and says he gets submitted often in training so he's rarely in danger in competition.", "prk"],
+      ["Positional sparring is underrated. If you lose, you just reset.", "wbprk"]],
+    src: [["What white and blue belts should focus on", "https://www.bjjee.com/articles/gordon-ryan-reveals-what-every-bjj-white-belt-blue-belt-should-focus-on/"], ["Use lower belts to expose weaknesses", "https://bjjdoc.com/?p=20814"], ["White belt tips (bjjmore)", "https://bjjmore.com/?p=1469"]] },
+  { who: "Bernardo Faria", role: "7× world champion; game-plan specialist", pts: [
+      ["Pick one to three moves that fit your style and master them over months or years, not days or weeks.", "bprk"],
+      ["Bring your opponent into your game quickly, and develop several ways to get there.", "prk"],
+      ["At brown belt, look for the holes in your game and refine the techniques you already like.", "rk"],
+      ["Train gi and no-gi. They help each other.", "wbprk"]],
+    src: [["Pick a move and master it (BJJ Doc)", "https://bjjdoc.com/?p=20514"], ["Developing your game plan", "https://bjjfanatics.com/blogs/news/developing-your-bjj-game-plan"], ["Brown belts, listen up", "https://bjjfanatics.com/blogs/news/brown-belts-listen-up"], ["Interview on gi and no-gi (Grapplearts)", "https://www.grapplearts.com/?p=15632"]] },
+  { who: "André Galvão", role: "15× world champion and head coach at Atos", pts: [
+      ["Train hard from the very start, as though you're already at the top level. Hard work is the one thing every route has in common.", "wbprk"],
+      ["He notes that training is mostly technique and competition is mostly mindset, so prepare your mind before you compete.", "prk"],
+      ["Take care of your mind to prevent burnout.", "wbprk"],
+      ["Compete before you feel ready, and take responsibility when you lose.", "bpr"]],
+    src: [["Training like hell since white belt", "https://www.bjjee.com/articles/andre-galvao-ive-been-training-like-hell-since-i-was-a-white-belt/"], ["Training camp vs. competition (Atos)", "https://atos-jiu-jitsu.kit.com/posts/why-training-camp-hurts-more-than-competition"], ["Preventing burnout", "https://www.bjjee.com/health-advice/andre-galvaos-advice-for-preventing-burnout-take-care-of-your-mind/"]] },
+  { who: "Gracie Barra professors", role: "Carlos Lemos, Valerio Ubaldini, Paulo Gomes", pts: [
+      ["Carlos Lemos: choose consistency over intensity. Intensity burns you out and breaks you.", "wbprk"],
+      ["Valerio Ubaldini: as blue and purple, have fun and don't get stuck in one position because you think it's your best. He found his A-game at brown belt.", "bpr"],
+      ["Paulo Gomes: basic techniques account for most black belt submissions in competition, so don't chase flashy positions from social media.", "bprk"]],
+    src: [["Carlos Lemos: black belt advice", "https://graciebarra.com/gb-news/black-belt-advice-for-gb-students-by-prof-carlos-lemos"], ["Valerio Ubaldini: bring your A-game", "https://graciebarra.com/gb-news/bring-your-a-game-with-prof-valerio-ubaldini"], ["Paulo Gomes: the value of perfecting your game", "https://www.blog.graciebarra.com/post/the-value-of-building-and-perfecting-your-game"]] }
+];
+let bgBelt = "white", mBelt = "all";
+function safeUrl(u) { return typeof u === "string" && /^https:\/\/[a-z0-9.-]+\//i.test(u) ? u : null; }
+function beltChips(box, current, includeAll, onPick) {
+  box.textContent = "";
+  const opts = (includeAll ? [["all", "All belts", null]] : []).concat(BELT_META);
+  for (const [id, label] of opts) box.append(el("button", { class: "chip", "aria-pressed": id === current ? "true" : "false", text: label, onclick: () => onPick(id) }));
+}
+function secCard(title, arr) { return el("div", { class: "card bgsec" }, el("h3", { text: title }), (() => { const u = el("ul"); for (const t of arr) u.append(el("li", { text: t })); return u; })()); }
+function renderBeltGuide() {
+  beltChips($("#bgChips"), bgBelt, false, id => { bgBelt = id; renderBeltGuide(); try { history.replaceState(null, "", "#beltguide/" + id); } catch (_) {} });
+  const g = BELT_GUIDE[bgBelt], meta = BELT_META.find(m => m[0] === bgBelt), body = $("#bgBody"); body.textContent = "";
+  body.append(el("div", { class: "card", style: "margin-bottom:14px" }, el("div", { class: "bgtitle" }, el("span", { class: "beltbar" + (bgBelt === "black" ? " black" : ""), style: "background:" + meta[2] }), el("div", null, el("h2", { text: g.title, style: "margin:0" }), el("div", { class: "muted", style: "font-size:13px", text: g.years })))));
+  const grid = el("div", { class: "cols2", style: "margin-bottom:14px" });
+  [["Mindset", g.mindset], ["Technical focus", g.focus], ["How to train", g.methods], ["How to roll", g.rolling], ["Body and recovery", g.body], ["Common traps", g.traps]].forEach(([t, a]) => grid.append(secCard(t, a)));
+  body.append(grid);
+  const ready = secCard("Ready for the next step when…", g.ready); ready.style.marginBottom = "14px"; body.append(ready);
+  const list = STUDY.filter(x => x[1] === bgBelt);
+  body.append(el("h3", { text: "Techniques and topics to study", style: "margin:0 0 8px" }));
+  const adv = el("div", { class: "adv", style: "margin-bottom:14px" });
+  for (const [name, , area, desc, tech] of list) {
+    const c = el("div", { class: "card" }, el("b", { text: name }), el("span", { class: "tag", text: area }), el("p", { text: desc }));
+    if (tech) c.append(el("button", { class: "linkbtn", type: "button", text: "▶ watch animation", onclick: () => { showView("learn"); selectTech(tech, true); } }));
+    adv.append(c);
+  }
+  body.append(adv);
+  body.append(el("p", { class: "bnote", text: "Heel hooks, toe holds and similar leg attacks are restricted at many belts and rule-sets, and they can cause serious knee damage. Learn them only from a qualified instructor." }));
+  const letter = { white: "w", blue: "b", purple: "p", brown: "r", black: "k" }[bgBelt];
+  const mm = el("div", { class: "card", style: "margin-top:14px" }, el("h3", { text: "What the masters say about this belt" }));
+  const ul = el("ul", { style: "margin:0;padding-left:18px;line-height:1.5;font-size:14px" });
+  // One headline point per master keeps this section short; the Masters tab has the rest.
+  for (const m of MASTERS) { const hit = m.pts.find(([, b]) => b.includes(letter)); if (hit) ul.append(el("li", null, el("b", { text: m.who + ": " }), hit[0])); }
+  mm.append(ul, el("p", { class: "bnote" }, "Paraphrased summaries; see the ", el("button", { class: "linkbtn", type: "button", text: "Masters tab", onclick: () => showView("masters") }), " for sources."));
+  body.append(mm);
+}
+function renderMasters() {
+  beltChips($("#mChips"), mBelt, true, id => { mBelt = id; renderMasters(); });
+  const letter = { white: "w", blue: "b", purple: "p", brown: "r", black: "k" }[mBelt], box = $("#mList"); box.textContent = "";
+  for (const m of MASTERS) {
+    const pts = m.pts.filter(([, b]) => !letter || b.includes(letter));
+    if (!pts.length) continue;
+    const ul = el("ul"); for (const [t] of pts) ul.append(el("li", { text: t }));
+    const src = el("div", { class: "src" }, "Sources: ");
+    for (const [label, url] of m.src) { const u = safeUrl(url); if (u) src.append(el("a", { href: u, target: "_blank", rel: "noopener noreferrer", text: label })); }
+    box.append(el("div", { class: "card master" }, el("h3", { text: m.who }), el("div", { class: "role", text: m.role }), ul, src));
+  }
+}
+
 /* =========================================================================
    Navigation + wiring
    ========================================================================= */
-const VIEWS = ["learn", "train", "curriculum", "positions", "rules", "glossary"];
+const VIEWS = ["learn", "train", "curriculum", "beltguide", "masters", "positions", "rules", "glossary"];
 function showView(v) {
   if (!VIEWS.includes(v)) v = "learn";
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === v ? "true" : "false"));
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
   if (v === "learn") { Anim.resize(); Anim.play(true); } else Anim.play(false);
-  try { if (v !== "learn") history.replaceState(null, "", "#" + v); } catch (_) {}
+  try { if (v !== "learn" && v !== "beltguide") history.replaceState(null, "", "#" + v); } catch (_) {}
 }
 function routeFromHash() {
   const h = (location.hash || "").slice(1).split("/");
   const v = VIEWS.includes(h[0]) ? h[0] : "learn";
   if (v === "learn" && h[1] && /^[a-z0-9-]{1,32}$/.test(h[1]) && TECHS.some(t => t.id === h[1])) selectTech(h[1], false);
+  if (v === "beltguide" && h[1] && BELT_GUIDE[h[1]]) { bgBelt = h[1]; renderBeltGuide(); }
   showView(v);
 }
 
 function init() {
   // Version consistency guard: every visible version string comes from APP.version.
   $("#verPill").textContent = "v" + APP.version;
-  renderStatic(); renderFilters(); selectTech(TECHS[0].id, false); renderBelts(); persistMsg(); Timer.reset();
+  renderStatic(); renderFilters(); selectTech(TECHS[0].id, false); renderBelts(); renderBeltGuide(); renderMasters(); persistMsg(); Timer.reset();
   $("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-view]"); if (b) showView(b.dataset.view); });
   $("#bPlay").onclick = () => Anim.play(); $("#bPrev").onclick = () => Anim.step(-1); $("#bNext").onclick = () => Anim.step(1);
   $("#speed").oninput = e => { const v = clamp(+e.target.value || .75, .25, 1.5); $("#speedOut").textContent = v.toFixed(2) + "×"; Anim.set({ speed: v }); };
@@ -1109,7 +1539,7 @@ function init() {
   if (/[?&]debug\b/.test(location.search) && IK_LOG.length) console.warn("IK:", IK_LOG);
 }
 // Test hook (read-only): used by the repo's verification script.
-window.BJJ = Object.freeze({ APP, TECHS, fk, S, IK_LOG, selectTech: id => selectTech(id, false), jump: i => Anim.jump(i) });
+window.BJJ = Object.freeze({ APP, TECHS, MASTERS, STUDY, BELTS, BELT_GUIDE, fk, S, IK_LOG, selectTech: id => selectTech(id, false), jump: i => Anim.jump(i) });
 init();
 </script>
 </body>
