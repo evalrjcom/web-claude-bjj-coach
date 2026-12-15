@@ -1,0 +1,10 @@
+{
+  "name": "web-claude-bjj-coach",
+  "version": "1.2.0",
+  "private": true,
+  "description": "BJJ Coach: single-file, zero-dependency animated BJJ coach web app (tests only; the app needs no build).",
+  "scripts": {
+    "test": "node tests/check_versions.mjs && node tests/audit.mjs"
+  },
+  "devDependencies": { "playwright": "^1.49.0" }
+}

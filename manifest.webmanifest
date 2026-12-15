@@ -1,0 +1,16 @@
+{
+  "name": "BJJ Coach",
+  "short_name": "BJJ Coach",
+  "description": "Animated beginner-to-black-belt Brazilian Jiu-Jitsu coach: techniques, timer, curriculum and advice from the masters.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1720",
+  "theme_color": "#0f1720",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
