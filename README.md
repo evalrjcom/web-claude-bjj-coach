@@ -1,12 +1,12 @@
-# web-claude-bjj-coach — BJJ Coach v1.2.0
+# web-claude-bjj-coach — BJJ Coach v1.3.0
 
 An animated beginner **Brazilian Jiu-Jitsu coach / instructor** that runs entirely in the browser on GitHub Pages.
 
 **Live:** https://evalrjcom.github.io/web-claude-bjj-coach/
-**App file:** `bjj_coach_v1.2.0.html` (`index.html` forwards to it and keeps `#` deep links)
+**App file:** `bjj_coach_v1.3.0.html` (`index.html` forwards to it and keeps `#` deep links)
 
 ## Features
-- **Learn:** 18 animated, step-by-step techniques with two figures (You in blue, Partner in white), filterable by belt level and category: shrimp, bridge, technical stand-up, back breakfall, upa and elbow-knee mount escapes, scissor and hip bump sweeps, armbar, triangle, kimura, Americana, cross-collar choke from mount, rear-naked choke, double-leg takedown, plus the blue-belt guillotine, butterfly sweep and bow-and-arrow choke. Each one has play/pause and step controls, speed, loop, a ghost of the next step, a mirror for the other side, key details, common mistakes, a drill prescription and safety notes.
+- **Learn:** 18 animated, step-by-step techniques with teaching overlays (gold rings and labels on what to focus on, dashed arrows for what moves next, motion trails, a scrub bar and a TAP cue on submissions), with two figures (You in blue, Partner in white), filterable by belt level and category: shrimp, bridge, technical stand-up, back breakfall, upa and elbow-knee mount escapes, scissor and hip bump sweeps, armbar, triangle, kimura, Americana, cross-collar choke from mount, rear-naked choke, double-leg takedown, plus the blue-belt guillotine, butterfly sweep and bow-and-arrow choke. Each one has play/pause and step controls, speed, loop, a ghost of the next step, a mirror for the other side, key details, common mistakes, a drill prescription and safety notes.
 - **Train:** a round timer (7 presets, get-ready countdown, 10-second warning, WebAudio beeps, screen wake lock) and a belt-aware session builder for solo or partner sessions of 20–60 minutes.
 - **Belt Guide:** for every belt from white to black: mindset, technical focus, how to train, how to roll, body and recovery, common traps, when you're ready for the next belt, and a list of techniques to study (animated where available).
 - **Masters:** paraphrased advice from top practitioners (Hélio Gracie, Rickson Gracie, Roger Gracie, Marcelo Garcia, John Danaher, Saulo Ribeiro, Gordon Ryan, Bernardo Faria, André Galvão and Gracie Barra professors) filterable by belt, with links to the sources.
@@ -28,6 +28,7 @@ SemVer. Every version string (filename, header, `<title>`, banner, footer, `APP.
 
 | Version | Date | Notes |
 |---|---|---|
+| 1.3.0 | 2026-12-15 | Intuitive animations: focus rings and labels per step, motion arrows, trails, scrub bar, TAP cue |
 | 1.2.0 | 2026-12-15 | Efficiency release: idle-aware render loop and cached kinematics, offline-first PWA (service worker, manifest, icons), Web Worker timer, content moved to a JSON block, tests + CI |
 | 1.1.1 | 2026-12-15 | Audit release: curriculum keeps belts open and focus, reduced-motion and pause respected, URL hash follows tabs, safe progress import, multi-tab-safe storage, timer fixes (0 rest, no drift, locked while running), keyboard and tab a11y |
 | 1.1.0 | 2026-12-15 | Belt Guide and Masters tabs, 8 new animated techniques, expanded curriculum, belt-aware session builder |

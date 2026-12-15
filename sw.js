@@ -1,7 +1,7 @@
 "use strict";
-/* BJJ Coach service worker v1.2.0 — offline-first (stale-while-revalidate), same-origin GET only.
+/* BJJ Coach service worker v1.3.0 — offline-first (stale-while-revalidate), same-origin GET only.
    Bump VERSION and APP together with the app file (tests/check_versions.mjs enforces it). */
-const VERSION = "1.2.0", APP = "bjj_coach_v1.2.0.html", CACHE = "bjjcoach-" + VERSION;
+const VERSION = "1.3.0", APP = "bjj_coach_v1.3.0.html", CACHE = "bjjcoach-" + VERSION;
 const ASSETS = ["./", "index.html", APP, "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

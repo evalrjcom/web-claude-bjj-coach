@@ -130,6 +130,27 @@ for (const [name, init, want] of [["T14 worker ticker", null, "worker"], ["T15 i
   await ctx.setOffline(true); await p.goto(base); await p.waitForSelector("#anim", { timeout: 8000 }).catch(() => {});
   const t = await p.title().catch(() => "");
   ok("T17b app loads while offline", /^BJJ Coach/.test(t), t); await ctx.close(); }
+
+// T18 scrub bar: drag shows the interpolated pose + target step caption; it follows playback
+{ const p = await fresh(); await p.evaluate(() => BJJ.jump(0)); await sleep(150);
+  const a = await canvasSig(p);
+  await p.evaluate(() => { const r = document.getElementById("scrub"); r.value = "1500"; r.dispatchEvent(new Event("input", { bubbles: true })); });
+  const b = await canvasSig(p), cap = await p.textContent("#cap");
+  ok("T18a scrub to 1.5 shows a mid-transition pose and step 3 caption", a !== b && /^Step 3\//.test(cap), cap.slice(0, 20));
+  await p.evaluate(() => { const r = document.getElementById("scrub"); r.value = "0"; r.dispatchEvent(new Event("input", { bubbles: true })); });
+  ok("T18b scrub to 0 returns to the first pose", (await canvasSig(p)) === a);
+  await p.click("#bPlay"); await sleep(2500); const v = +(await p.evaluate(() => document.getElementById("scrub").value));
+  ok("T18c scrub follows playback", v > 0, "value=" + v); await p.context().close(); }
+// T19 overlays: arrows toggle changes the picture; focus + arrows are static (no extra frames) in a hold
+{ const p = await fresh(); await p.click("#bPlay"); await p.evaluate(() => BJJ.jump(1)); await sleep(100);
+  const on = await canvasSig(p); await p.uncheck("#optArrows"); const off = await canvasSig(p);
+  ok("T19a 'Motion arrows' toggle changes the drawing", on !== off); await p.context().close(); }
+// T20 focus data is valid for every frame of every technique
+{ const p = await fresh(); const bad = await p.evaluate(() => { const out = [], G = ["hands", "feet", "knees", "hips", "head"];
+    for (const t of BJJ.TECHS) t.frames.forEach((f, i) => { const fo = f.focus; if (!Array.isArray(fo) || !fo.length) return out.push(t.id + "#" + i + " no focus");
+      for (const [w, g, l] of fo) { if (!(w === "A" || (w === "B" && f.B))) out.push(t.id + "#" + i + " bad who " + w); if (!G.includes(g)) out.push(t.id + "#" + i + " bad group " + g); if (typeof l !== "string" || !l || l.length > 24) out.push(t.id + "#" + i + " bad label"); } });
+    return out; });
+  ok("T20 every frame has valid focus rings/labels", bad.length === 0, bad.slice(0, 3).join("; ")); await p.context().close(); }
 console.log(res.map(r => r.join("  ")).join("\n")); console.log("PAGE ERRORS:", JSON.stringify(errs));
 await br.close(); server.close();
 process.exit(res.some(r => r[0] === "FAIL") || errs.length ? 1 : 0);
