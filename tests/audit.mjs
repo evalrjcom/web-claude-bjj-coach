@@ -122,7 +122,7 @@ for (const [name, init, want] of [["T14 worker ticker", null, "worker"], ["T15 i
   await p.click("#tPause"); ok(name + " stops cleanly", (await p.evaluate(() => window.BJJ.timerMode())) === "off"); await p.context().close(); }
 // T16 content is loaded from the JSON block
 { const p = await fresh(); const c = await p.evaluate(() => ({ t: BJJ.TECHS.length, m: BJJ.MASTERS.length, j: document.getElementById("content").type }));
-  ok("T16 JSON content block loads (25 techniques, 10 masters)", c.t === 25 && c.m === 10 && c.j === "application/json", JSON.stringify(c)); await p.context().close(); }
+  ok("T16 JSON content block loads (27 techniques, 10 masters)", c.t === 27 && c.m === 10 && c.j === "application/json", JSON.stringify(c)); await p.context().close(); }
 // T17 service worker: install, then load fully offline
 if (!QUICK) { const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
   await p.goto(base); await p.waitForSelector("#anim");
@@ -197,7 +197,7 @@ if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p
 // T29 flow map renders, selecting an edge shows details, Watch goes to the Learn view
 { const p = await fresh(); await p.click("[data-view=flowmap]"); await sleep(100);
   const ne = await p.locator("#fmSvg .fm-edge").count(), nn = await p.locator("#fmSvg .fm-node").count();
-  ok("T29a flow map draws nodes and edges", nn === 11 && ne === 14, "nodes=" + nn + " edges=" + ne);
+  ok("T29a flow map draws nodes and edges", nn === 12 && ne === 17, "nodes=" + nn + " edges=" + ne);
   await p.locator('#fmSvg .fm-edge[aria-label^="Triangle"]').count();
   await p.locator('#fmSvg .fm-edge[aria-label^="Scissor"]').focus(); await p.keyboard.press("Enter");
   ok("T29b Enter selects an edge", (await p.textContent("#fmDetail")).includes("Scissor") && (await p.locator('#fmSvg .fm-edge[aria-pressed=true]').count()) === 1);
@@ -243,7 +243,7 @@ if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p
   await p.evaluate(() => localStorage.setItem("bjjcoach.game.v1", JSON.stringify(["__proto__", "nope", "kneecut", "kneecut", "<img>", 5, ...Array(30).fill("armbar")]))); await p.reload(); await p.click("[data-view=flowmap]");
   ok("T33f hostile stored plan is sanitised (unique, known ids, capped)", (await p.evaluate(() => BJJ.Game.get())).join() === "kneecut,armbar");
   await p.evaluate(() => localStorage.setItem("bjjcoach.progress.v1", JSON.stringify({ done: { t_doubleleg: true, t_kneecut: true, t_kneeslide: true, t_backtake: true } }))); await p.reload(); await p.click("[data-view=flowmap]");
-  ok("T33g coverage text updates", /Coverage: 4 of 21/.test(await p.textContent("#fmCover")), await p.textContent("#fmCover"));
+  ok("T33g coverage text updates", /Coverage: 4 of 23/.test(await p.textContent("#fmCover")), await p.textContent("#fmCover"));
   ok("T33h fully learned position turns green", (await p.locator("#fmSvg .fm-node.full").count()) >= 2);
   ok("T33i no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
 // T34 the three new techniques animate (4 steps each) and appear in the Pass/Transition filters
@@ -264,6 +264,21 @@ if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p
   const r = await fresh({ hash: "#flowmap/game=<script>" }); ok("T35f hostile share hash ignored", (await r.textContent("#fmGame")).includes("Star techniques"));
   ok("T35g new positions on the map", (await q.locator("#fmSvg .fm-node").allTextContents()).join("|").match(/Half guard.*North-south|North-south.*Half guard|Knee on belly/s) !== null);
   ok("T35h no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); await q.context().close(); await r.context().close(); }
+
+// T36 Learn search, "/" shortcut, position chips, map zoom
+{ const n0 = errs.length; const p = await fresh();
+  await p.keyboard.press("/"); ok("T36a '/' focuses the search", (await p.evaluate(() => document.activeElement.id)) === "techSearch");
+  await p.keyboard.type("a/b"); ok("T36b '/' is typed normally inside the field", (await p.inputValue("#techSearch")) === "a/b");
+  await p.fill("#techSearch", "kimura"); const t1 = await p.locator("#techList .titem").allTextContents(); ok("T36c search narrows the list", t1.length >= 1 && t1.length < 6 && t1.some(x => x.includes("Kimura")), t1.length + "");
+  await p.fill("#techSearch", "zzzzqqq"); ok("T36d empty state", (await p.textContent("#techList")).includes("No techniques match"));
+  await p.fill("#techSearch", "half"); ok("T36e position chips for half guard", (await p.locator("#posHits .chip").allTextContents()).join("|").includes("Half guard (bottom)"));
+  await p.click("#posHits .chip >> nth=0"); await sleep(100); ok("T36f position chip opens the map on that node", (await p.evaluate(() => location.hash)) === "#flowmap" && (await p.locator("#fmSvg .fm-node[aria-pressed=true]").count()) === 1);
+  const w0 = await p.evaluate(() => document.getElementById("fmSvg").getBoundingClientRect().width); await p.click("#fmZoomIn"); await p.click("#fmZoomIn");
+  const w1 = await p.evaluate(() => document.getElementById("fmSvg").getBoundingClientRect().width);
+  ok("T36g zoom in widens the map and updates the label", w1 > w0 * 1.4 && (await p.textContent("#fmZoomReset")) === "150%", w0 + "->" + w1);
+  await p.click("#fmZoomReset"); ok("T36h reset returns to 100%", (await p.textContent("#fmZoomReset")) === "100%");
+  ok("T36i half guard bottom techniques on the map", (await p.evaluate(() => BJJ.TECHS.filter(t => /^half(recover|sweep)$/.test(t.id)).length)) === 2 && (await p.evaluate(() => BJJ.route("cg", "half"))).length === 2);
+  ok("T36j no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
 console.log(res.map(r => r.join("  ")).join("\n")); console.log("PAGE ERRORS:", JSON.stringify(errs));
 await br.close(); server.close();
 process.exit(res.some(r => r[0] === "FAIL") || errs.length ? 1 : 0);
