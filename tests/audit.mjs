@@ -122,7 +122,7 @@ for (const [name, init, want] of [["T14 worker ticker", null, "worker"], ["T15 i
   await p.click("#tPause"); ok(name + " stops cleanly", (await p.evaluate(() => window.BJJ.timerMode())) === "off"); await p.context().close(); }
 // T16 content is loaded from the JSON block
 { const p = await fresh(); const c = await p.evaluate(() => ({ t: BJJ.TECHS.length, m: BJJ.MASTERS.length, j: document.getElementById("content").type }));
-  ok("T16 JSON content block loads (18 techniques, 10 masters)", c.t === 18 && c.m === 10 && c.j === "application/json", JSON.stringify(c)); await p.context().close(); }
+  ok("T16 JSON content block loads (21 techniques, 10 masters)", c.t === 21 && c.m === 10 && c.j === "application/json", JSON.stringify(c)); await p.context().close(); }
 // T17 service worker: install, then load fully offline
 if (!QUICK) { const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
   await p.goto(base); await p.waitForSelector("#anim");
@@ -229,6 +229,27 @@ if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p
     for (const id in ref) if (!snap[id]) diff.push(id + " (removed)");
     ok("T32 poses match snapshot (run with --update-poses after intended pose edits)", !diff.length, diff.slice(0, 8).join(",")); }
   await p.context().close(); }
+
+// T33 My game plan: add/reorder/remove, persistence, hostile stored value, coverage tint
+{ const n0 = errs.length; const p = await fresh({ init: () => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); } } });
+  await p.click("[data-view=flowmap]");
+  await p.locator('#fmSvg .fm-edge[aria-label^="Scissor"]').focus(); await p.keyboard.press("Enter"); await p.click("#fmDetail >> text=Add to my game");
+  await p.locator('#fmSvg .fm-edge[aria-label^="Knee Cut"]').focus(); await p.keyboard.press("Enter"); await p.click("#fmDetail >> text=Add to my game");
+  ok("T33a game plan lists both in order", (await p.textContent("#fmGame")).replace(/\s+/g, " ").includes("1. Scissor Sweep") && (await p.textContent("#fmGame")).includes("2. Knee Cut Pass"));
+  ok("T33b starred arrows are outlined", (await p.locator("#fmSvg .fm-edge.mine").count()) === 2);
+  await p.click('#fmGame [aria-label^="Move Knee Cut Pass up"]'); ok("T33c move up reorders", (await p.textContent("#fmGame")).includes("1. Knee Cut Pass"));
+  await p.reload(); await p.click("[data-view=flowmap]"); ok("T33d plan persists after reload", (await p.locator("#fmGame li").count()) === 2);
+  await p.click('#fmGame [aria-label^="Remove Scissor"]'); ok("T33e remove works", (await p.locator("#fmGame li").count()) === 1);
+  await p.evaluate(() => localStorage.setItem("bjjcoach.game.v1", JSON.stringify(["__proto__", "nope", "kneecut", "kneecut", "<img>", 5, ...Array(30).fill("armbar")]))); await p.reload(); await p.click("[data-view=flowmap]");
+  ok("T33f hostile stored plan is sanitised (unique, known ids, capped)", (await p.evaluate(() => BJJ.Game.get())).join() === "kneecut,armbar");
+  await p.evaluate(() => localStorage.setItem("bjjcoach.progress.v1", JSON.stringify({ done: { t_doubleleg: true, t_kneecut: true, t_kneeslide: true, t_backtake: true } }))); await p.reload(); await p.click("[data-view=flowmap]");
+  ok("T33g coverage text updates", /Coverage: 4 of 17/.test(await p.textContent("#fmCover")), await p.textContent("#fmCover"));
+  ok("T33h fully learned position turns green", (await p.locator("#fmSvg .fm-node.full").count()) >= 2);
+  ok("T33i no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
+// T34 the three new techniques animate (4 steps each) and appear in the Pass/Transition filters
+{ const p = await fresh(); const r = await p.evaluate(() => ["kneecut", "kneeslide", "backtake"].map(id => { const t = BJJ.TECHS.find(x => x.id === id); return t && t.frames.length + t.cat; }));
+  ok("T34a new techniques present", r.join() === "4Pass,4Transition,4Transition", r.join());
+  await p.click("#filters >> text=Pass"); ok("T34b Pass filter lists Knee Cut Pass", (await p.textContent("#techList")).includes("Knee Cut Pass")); await p.context().close(); }
 console.log(res.map(r => r.join("  ")).join("\n")); console.log("PAGE ERRORS:", JSON.stringify(errs));
 await br.close(); server.close();
 process.exit(res.some(r => r[0] === "FAIL") || errs.length ? 1 : 0);
