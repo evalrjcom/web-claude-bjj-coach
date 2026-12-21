@@ -2,6 +2,8 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"   # weekly full run (catches browser/runtime drift)
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,5 +16,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Version consistency (file name, header, title, footer, APP, README, sw.js, index.html)
         run: node tests/check_versions.mjs
-      - name: End-to-end audit (UI, storage, timer, render loop, offline service worker)
+      - name: Size and safety budget
+        run: node tests/check_budget.mjs
+      - name: Quick audit (pull requests)
+        if: github.event_name == 'pull_request'
+        run: node tests/audit.mjs --quick
+      - name: Full audit (push and weekly): UI, storage, timer, render loop, offline service worker
+        if: github.event_name != 'pull_request'
         run: node tests/audit.mjs

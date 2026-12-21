@@ -10,6 +10,8 @@ const { chromium } = pw;
 const files = fs.readdirSync(root).filter(f => /^bjj_coach_v\d+\.\d+\.\d+\.html$/.test(f));
 if (files.length !== 1) { console.error("expected exactly one bjj_coach_vX.Y.Z.html, found", files); process.exit(2); }
 const file = files[0];
+const QUICK = process.argv.includes("--quick"); // skips the slow tests (T13 render loop, T17 offline SW, T24 rapid switching)
+const UPDATE_POSES = process.argv.includes("--update-poses");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 const server = http.createServer((q, r) => {
   const u = decodeURIComponent(new URL(q.url, "http://x").pathname), f = path.join(root, u === "/" ? "index.html" : u);
@@ -100,7 +102,7 @@ const canvasSig = p => p.evaluate(() => document.getElementById("anim").toDataUR
   const f = await p.evaluate(() => document.activeElement.dataset.view); ok("T12 ArrowRight moves tab focus", f === "train", f); await p.context().close(); }
 
 // T13 render loop idles: fewer frames while playing, zero while paused
-{ const p = await fresh({ init: () => { window.__d = 0; window.__r = 0; const g = CanvasRenderingContext2D.prototype.createLinearGradient; CanvasRenderingContext2D.prototype.createLinearGradient = function (...a) { if (this.canvas.id === "anim") window.__d++; return g.apply(this, a); };
+if (!QUICK) { const p = await fresh({ init: () => { window.__d = 0; window.__r = 0; const g = CanvasRenderingContext2D.prototype.createLinearGradient; CanvasRenderingContext2D.prototype.createLinearGradient = function (...a) { if (this.canvas.id === "anim") window.__d++; return g.apply(this, a); };
     const raf = window.requestAnimationFrame; window.requestAnimationFrame = f => { window.__r++; return raf.call(window, f); }; } });
   await sleep(500); await p.evaluate(() => { window.__d = 0; window.__r = 0; }); await sleep(6000);
   const [d, r] = await p.evaluate(() => [window.__d, window.__r]);
@@ -122,7 +124,7 @@ for (const [name, init, want] of [["T14 worker ticker", null, "worker"], ["T15 i
 { const p = await fresh(); const c = await p.evaluate(() => ({ t: BJJ.TECHS.length, m: BJJ.MASTERS.length, j: document.getElementById("content").type }));
   ok("T16 JSON content block loads (18 techniques, 10 masters)", c.t === 18 && c.m === 10 && c.j === "application/json", JSON.stringify(c)); await p.context().close(); }
 // T17 service worker: install, then load fully offline
-{ const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
+if (!QUICK) { const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
   await p.goto(base); await p.waitForSelector("#anim");
   const ready = await p.evaluate(async () => { const r = await Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise(x => setTimeout(() => x(false), 8000))]); return r; });
   const cached = await p.evaluate(async () => { const ks = await caches.keys(); return ks.length ? (await (await caches.open(ks[0])).keys()).length : 0; });
@@ -167,12 +169,12 @@ for (const h of ["#learn/__proto__", "#beltguide/constructor", "#beltguide/__pro
   const n0 = errs.length; const p = await fresh({ hash: h }); await sleep(120);
   ok("T23 hash " + h, errs.length === n0 && (await p.locator("section.view.on").count()) === 1, errs.slice(n0)[0] || ""); await p.context().close(); }
 // T24 rapid technique switching + scrubbing every technique
-{ const n0 = errs.length; const p = await fresh(); const n = await p.evaluate(() => BJJ.TECHS.length);
+if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p.evaluate(() => BJJ.TECHS.length);
   for (let i = 0; i < n * 2; i++) { await p.evaluate(i => { BJJ.selectTech(BJJ.TECHS[i % BJJ.TECHS.length].id); const s = document.getElementById("scrub"); s.value = s.max; s.dispatchEvent(new Event("input", { bubbles: true })); }, i); }
   await sleep(800); ok("T24 rapid switch + scrub all techniques", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
 // T25 no horizontal overflow on any tab at 320px
 { const p = await fresh({ cfg: { viewport: { width: 320, height: 640 } } }); const bad = [];
-  for (const v of ["learn", "train", "curriculum", "beltguide", "masters", "positions", "glossary"]) { const b = p.locator(`[data-view=${v}]`); if (!(await b.count())) continue; await b.click(); await sleep(100);
+  for (const v of ["learn", "train", "curriculum", "beltguide", "masters", "flowmap", "positions", "glossary"]) { const b = p.locator(`[data-view=${v}]`); if (!(await b.count())) continue; await b.click(); await sleep(100);
     if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(v); }
   ok("T25 320px: no horizontal overflow", bad.length === 0, bad.join(",")); await p.context().close(); }
 // T26 slider keeps following playback after a drag even though it stays focused (iOS)
@@ -184,6 +186,49 @@ for (const h of ["#learn/__proto__", "#beltguide/constructor", "#beltguide/__pro
 // T27 hostile stored progress is ignored safely
 { const n0 = errs.length; const p = await fresh({ init: () => { localStorage.setItem("bjjcoach.progress.v1", JSON.stringify({ done: { "__proto__": true, "constructor": true, "<img src=x onerror=alert(1)>": true, ["a".repeat(500)]: true } })); } });
   await p.click('[data-view=curriculum]'); ok("T27 hostile stored progress ignored", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
+
+// T28 flow map data integrity: every node/tech id exists, every non-drill technique appears on the map
+{ const p = await fresh(); const r = await p.evaluate(() => { const T = new Set(BJJ.TECHS.map(t => t.id)), F = BJJ.FLOW, N = new Set(F.nodes.map(n => n[0])), bad = [], seen = new Set();
+    for (const [a, b, t] of F.edges) { if (!N.has(a) || !N.has(b)) bad.push("edge " + a + ">" + b); if (t) { if (!T.has(t)) bad.push("tech " + t); seen.add(t); } }
+    for (const n in F.finishes) { if (!N.has(n)) bad.push("fin node " + n); for (const t of F.finishes[n]) { if (!T.has(t)) bad.push("fin " + t); seen.add(t); } }
+    for (const t in F.chains) { if (!T.has(t)) bad.push("chain " + t); for (const [to, w] of F.chains[t]) { if (!T.has(to) || to === t || !w) bad.push("chain to " + to); } }
+    const miss = BJJ.TECHS.filter(t => t.cat !== "Solo drill" && !seen.has(t.id)).map(t => t.id); return { bad, miss }; });
+  ok("T28 flow data valid and covers every non-drill technique", !r.bad.length && !r.miss.length, JSON.stringify(r)); await p.context().close(); }
+// T29 flow map renders, selecting an edge shows details, Watch goes to the Learn view
+{ const p = await fresh(); await p.click("[data-view=flowmap]"); await sleep(100);
+  const ne = await p.locator("#fmSvg .fm-edge").count(), nn = await p.locator("#fmSvg .fm-node").count();
+  ok("T29a flow map draws nodes and edges", nn === 8 && ne === 9, "nodes=" + nn + " edges=" + ne);
+  await p.locator('#fmSvg .fm-edge[aria-label^="Triangle"]').count();
+  await p.locator('#fmSvg .fm-edge[aria-label^="Scissor"]').focus(); await p.keyboard.press("Enter");
+  ok("T29b Enter selects an edge", (await p.textContent("#fmDetail")).includes("Scissor") && (await p.locator('#fmSvg .fm-edge[aria-pressed=true]').count()) === 1);
+  ok("T29c detail lists the defended chain", (await p.textContent("#fmDetail")).includes("If it's defended"));
+  await p.click("#fmDetail >> text=Watch animation"); await sleep(100);
+  ok("T29d Watch animation opens Learn at the technique", (await p.evaluate(() => location.hash)) === "#learn/scissor" && (await p.textContent("#tName")).includes("Scissor"));
+  ok("T29e Learn card shows the chain and jumps to the next technique", (await p.locator("#tFlow:not([hidden])").count()) === 1);
+  await p.click("#tFlow .fm-chain button >> nth=0"); await sleep(100); ok("T29f chain button switches technique", (await p.evaluate(() => location.hash)) === "#learn/hipbump");
+  await p.click("#tFlow >> text=Show on the flow map"); await sleep(100); ok("T29g 'Show on the flow map' selects it", (await p.evaluate(() => location.hash)) === "#flowmap" && (await p.locator('#fmSvg [aria-pressed=true]').count()) === 1);
+  await p.context().close(); }
+// T30 route planner + position detail + level filter + learned tick
+{ const p = await fresh(); await p.click("[data-view=flowmap]");
+  const route = await p.evaluate(() => BJJ.route("stand", "back")); ok("T30a route stand to back is 3 transitions", route && route.length === 3 && route[0].tech && route[0].tech.id === "doubleleg", JSON.stringify(route && route.map(e => e.name)));
+  ok("T30b unreachable route is null", (await p.evaluate(() => BJJ.route("back", "stand"))) === null);
+  await p.selectOption("#fmFrom", "mb"); await p.selectOption("#fmTo", "side"); ok("T30c planner UI lists steps", (await p.textContent("#fmRoute")).includes("Upa"), await p.textContent("#fmRoute"));
+  await p.locator("#fmSvg .fm-node >> nth=4").click(); ok("T30d position detail shows finishes", (await p.textContent("#fmDetail")).includes("Submission finishes"));
+  await p.click("#fmLevels >> text=Blue belt"); ok("T30e level filter dims white-belt edges", (await p.locator("#fmSvg .fm-edge.dim").count()) >= 5);
+  await p.evaluate(() => { localStorage.setItem("bjjcoach.progress.v1", JSON.stringify({ done: { t_scissor: true } })); }); await p.reload(); await p.click("[data-view=flowmap]");
+  ok("T30f learned technique shows a tick", (await p.locator("#fmSvg .fm-ok").count()) === 1); await p.context().close(); }
+// T31 hash route and no overflow with the map scrolled
+{ const p = await fresh({ hash: "#flowmap" }); ok("T31 #flowmap deep link opens the map", await p.isVisible("#fmSvg")); await p.context().close(); }
+// T32 deterministic pose snapshot (rounded joint positions per frame): catches accidental pose edits
+{ const p = await fresh(); const snap = await p.evaluate(() => { const o = {}; const r = v => Math.round(v * 10) / 10;
+    for (const t of BJJ.TECHS) o[t.id] = t.frames.map(f => ["A", "B"].map(w => { if (!f[w]) return []; const j = BJJ.fk(BJJ.S(f[w])); return Object.values(j).flat().map(r); })); return o; });
+  const fp = path.join(root, "tests", "poses.snapshot.json");
+  if (UPDATE_POSES || !fs.existsSync(fp)) { fs.writeFileSync(fp, JSON.stringify(snap)); ok("T32 pose snapshot written", true, fp); }
+  else { const ref = JSON.parse(fs.readFileSync(fp, "utf8")), diff = [];
+    for (const id in snap) { if (!ref[id]) { diff.push(id + " (new)"); continue; } snap[id].forEach((fr, i) => { if (JSON.stringify(fr) !== JSON.stringify(ref[id][i])) diff.push(id + "#" + (i + 1)); }); }
+    for (const id in ref) if (!snap[id]) diff.push(id + " (removed)");
+    ok("T32 poses match snapshot (run with --update-poses after intended pose edits)", !diff.length, diff.slice(0, 8).join(",")); }
+  await p.context().close(); }
 console.log(res.map(r => r.join("  ")).join("\n")); console.log("PAGE ERRORS:", JSON.stringify(errs));
 await br.close(); server.close();
 process.exit(res.some(r => r[0] === "FAIL") || errs.length ? 1 : 0);

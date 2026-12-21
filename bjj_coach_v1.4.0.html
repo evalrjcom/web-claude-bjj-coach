@@ -1,11 +1,20 @@
 <!DOCTYPE html>
 <!--
-  bjj_coach_v1.3.1.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
+  bjj_coach_v1.4.0.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
   Repo:    https://github.com/evalrjcom/web-claude-bjj-coach   (served via GitHub Pages)
-  Version: 1.3.1
+  Version: 1.4.0
   Single file, zero dependencies, no network calls, no tracking.
 
   CHANGELOG
+  1.4.0 (2026-12-21)  -- technique flow map + improvements
+    - NEW Flow Map tab: positions as boxes, techniques as arrows (sweep/escape/takedown/submission colours, dashed grey
+      for transitions without an animation). Tap an arrow or a position for details, "if it's defended" chains,
+      a route planner (fewest transitions between two positions), a level filter and a plain list of all transitions.
+    - NEW Learn view card "Flow: if it's defended" with next options and a link to the map.
+    - Timer worker ticks every 250 ms while the tab is hidden (100 ms visible); the clock is deadline-based so it stays exact.
+    - Update banner when a new service-worker version takes over (no forced reload, so a running timer is never reset).
+    - icon-512.png is cached on first use instead of precached. Tests split into quick/full, plus a size/safety budget
+      check and a deterministic pose snapshot.
   1.3.1 (2026-12-16)  -- audit release 2 (bug fixes only)
     - FIX crash on browsers without CanvasRenderingContext2D.roundRect (older Safari/WebViews): chips now use a
       portable rounded-rect helper, so the animation never dies mid-draw.
@@ -87,7 +96,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="description" content="BJJ Coach — animated beginner Brazilian Jiu-Jitsu instructor: fundamentals, escapes, sweeps, submissions, round timer and belt curriculum tracker.">
-<title>BJJ Coach v1.3.1</title>
+<title>BJJ Coach v1.4.0</title>
 <style>
 :root{
   --bg:#0f1720;--panel:#16212d;--panel2:#1c2a39;--line:#2a3b4f;--ink:#e8eef5;--mute:#9db0c4;
@@ -223,6 +232,37 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 .master .src{font-size:12px;color:var(--mute)}.master .src a{margin-right:8px}
 .bnote{font-size:12px;color:var(--mute);margin:6px 0 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.updbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#14284a;border:1px solid var(--accent);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow)}
+/* 1.4.0 flow map */
+#fmRoute li{padding:5px 0;font-size:14px}
+.fm-hint{display:none;font-size:12px;margin:4px 0 0}
+@media (max-width:760px){.fm-hint{display:block}}
+.fm-detail h4,#fmDetail h4{margin:12px 0 4px;font-size:13px;color:var(--mute)}
+.fm-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#0d1b2e;margin-top:8px}
+.fm-wrap svg{display:block;min-width:720px;width:100%;height:auto}
+.fm-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin:4px 0 2px}
+.fm-k::before{content:"";display:inline-block;width:18px;height:3px;background:var(--c);margin-right:6px;vertical-align:middle;border-radius:2px}
+.fm-node rect{fill:#16304f;stroke:#3b5b85;stroke-width:1.5}
+.fm-node text{fill:#e8eefc;font-size:13px;font-weight:600;text-anchor:middle;pointer-events:none}
+.fm-node .sub{font-size:11px;font-weight:400;fill:#9fb3d1}
+.fm-g{cursor:pointer;outline:none}
+.fm-g[aria-pressed="true"] .fm-box{stroke:#fff;stroke-width:2.5}
+.fm-g:focus-visible .fm-box{stroke:#fbbf24;stroke-width:3}
+.fm-g:focus-visible .fm-line{stroke-width:5}
+.fm-edge .fm-line{fill:none;stroke-width:3}
+.fm-edge .fm-hit{fill:none;stroke:transparent;stroke-width:22;pointer-events:stroke}
+.fm-edge .fm-lbl{fill:#0d1b2e;stroke-width:1.5}
+.fm-edge text{fill:#e8eefc;font-size:12px;text-anchor:middle;pointer-events:none}
+.fm-edge.concept text{fill:#9fb3d1;font-style:italic}
+.fm-edge.dim,.fm-node.dim{opacity:.28}
+.fm-edge[aria-pressed="true"] .fm-line{stroke-width:5}
+.fm-ok{fill:#22c55e;font-size:12px;font-weight:700}
+.fm-pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.fm-table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.fm-table th,.fm-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.fm-chain{display:flex;flex-direction:column;gap:6px;margin:6px 0 0;padding:0;list-style:none}
+.fm-chain button{text-align:left}
 </style>
 </head>
 <body>
@@ -231,7 +271,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
     <div class="top">
       <div class="logo" aria-hidden="true">BJJ</div>
       <div class="brand"><h1>BJJ Coach</h1><small>Your animated beginner instructor</small></div>
-      <span class="ver" id="verPill">v1.3.1</span>
+      <span class="ver" id="verPill">v1.4.0</span>
     </div>
     <nav role="tablist" aria-label="Sections" id="tabs">
       <button role="tab" data-view="learn" aria-selected="true">🥋 Learn</button>
@@ -239,6 +279,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
       <button role="tab" data-view="curriculum" aria-selected="false">🎖️ Curriculum</button>
       <button role="tab" data-view="beltguide" aria-selected="false">🏆 Belt Guide</button>
       <button role="tab" data-view="masters" aria-selected="false">🧠 Masters</button>
+      <button role="tab" data-view="flowmap" aria-selected="false">🗺️ Flow Map</button>
       <button role="tab" data-view="positions" aria-selected="false">🧭 Positions</button>
       <button role="tab" data-view="rules" aria-selected="false">📋 Rules &amp; Safety</button>
       <button role="tab" data-view="glossary" aria-selected="false">📖 Glossary</button>
@@ -300,6 +341,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
             <div class="callout safe" id="tSafety"></div>
           </div>
         </div>
+        <div class="card" id="tFlow" hidden style="margin-top:14px"></div>
       </div>
     </div>
   </section>
@@ -381,6 +423,31 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
     <div class="mgrid" id="mList"></div>
   </section>
 
+  <!-- ============================== FLOW MAP (1.4.0) ============================== -->
+  <section class="view" id="view-flowmap" role="tabpanel" aria-label="Flow Map">
+    <div class="card" style="margin-bottom:14px">
+      <h2 style="margin-top:0">Technique flow map</h2>
+      <p class="muted" style="margin-top:0">Positions are boxes, techniques are arrows. Tap an arrow or a position to see where it leads, then follow the &ldquo;if it&rsquo;s defended&rdquo; chain. Dashed grey arrows are transitions without an animation yet.</p>
+      <div class="chips" id="fmLevels" role="group" aria-label="Level filter"></div>
+      <div class="fm-legend" aria-hidden="true"><span class="fm-k" style="--c:#38bdf8">Sweep</span><span class="fm-k" style="--c:#4ade80">Escape</span><span class="fm-k" style="--c:#c084fc">Takedown</span><span class="fm-k" style="--c:#f87171">Submission finish</span><span class="fm-k" style="--c:#8793a6">Concept</span></div>
+      <p class="muted fm-hint">Swipe sideways to see the whole map.</p>
+      <div class="fm-wrap" id="fmWrap"><svg id="fmSvg" viewBox="0 -18 840 508" role="group" aria-label="Technique flow map"></svg></div>
+    </div>
+    <div class="cols2">
+      <div class="card" id="fmDetail" aria-live="polite"></div>
+      <div class="card">
+        <h3 style="margin-top:0">Route planner</h3>
+        <div class="form"><label>From <select id="fmFrom"></select></label><label>To <select id="fmTo"></select></label></div>
+        <ol class="steps" id="fmRoute"></ol>
+        <h3>Foundation drills</h3>
+        <div class="chips" id="fmDrills"></div>
+      </div>
+    </div>
+    <details class="card" style="margin-top:14px"><summary>All transitions as a list</summary>
+      <table class="fm-table"><thead><tr><th>From</th><th>Technique</th><th>To</th></tr></thead><tbody id="fmTable"></tbody></table>
+    </details>
+  </section>
+
   <!-- ============================== POSITIONS ============================== -->
   <section class="view" id="view-positions" role="tabpanel" aria-label="Positions">
     <div class="card" style="margin-bottom:14px">
@@ -421,7 +488,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 
 <footer>
   <div class="wrap">
-    <b>BJJ Coach v1.3.1</b> · bjj_coach_v1.3.1.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
+    <b>BJJ Coach v1.4.0</b> · bjj_coach_v1.4.0.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
   </div>
 </footer>
 
@@ -459,15 +526,16 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 "safety":["Tell your partner about injuries before you roll.","Apply submissions slowly and with control. Speed is for later, against people your own level.","Release the instant your partner taps. Don't wait for the next tap or finish 'just a bit'.","Avoid slams, neck cranks and heel hooks unless your academy and your level allow them.","Watch your surroundings: stop and reset near walls, edges and other pairs.","Keep fingernails and toenails short and take off all jewellery.","Know your limits. Sit out a round if you're dizzy, injured or exhausted."],
 "tap":["Tap clearly with your hand on your partner (or the mat) several times.","If your hands are trapped, tap with your foot or say “TAP!” out loud.","Tap before the pain, especially on joint locks and chokes.","Respect the tap: it's how everyone keeps training tomorrow."],
 "etiq":["Bow when you step on and off the mat (or follow your academy's custom).","Wear sandals off the mat and never wear shoes on it.","Slap hands and bump fists before every roll.","Higher belts set the pace: match your partner's intensity.","Don't coach other people's rolls unless you're asked to.","Be on time, and ask the instructor before leaving class early.","Leave your ego at the door. Tapping is learning."],
-"hyg":["Wash your gi and rash guard after every session.","Shower right after training.","Cover cuts, and stay off the mat with skin infections (ringworm, staph, impetigo).","Trim your nails and keep your breath and feet fresh.","Clean your mouthguard and gear regularly."]
+"hyg":["Wash your gi and rash guard after every session.","Shower right after training.","Cover cuts, and stay off the mat with skin infections (ringworm, staph, impetigo).","Trim your nails and keep your breath and feet fresh.","Clean your mouthguard and gear regularly."],
+"flow":{"nodes":[["stand","Standing","Both athletes on their feet. Goal: take them down safely, or pull guard.",130,100],["gtop","Inside their guard (top)","You are on top, kneeling inside their closed guard. Stay posture-up and heavy before you pass.",420,100],["side","Side control (top)","Chest to chest across their body, hips low. A dominant position: control first, then advance.",710,100],["cg","Closed guard (bottom)","You are on your back with your legs locked around their waist. Break their posture, then attack.",130,260],["mount","Mount (top)","Seated on their torso with your knees tight. The highest-control position: stay low and attack.",710,260],["mb","Mount (bottom)","You are underneath the mount. Priority one is to escape without getting submitted.",130,420],["bf","Butterfly guard","Seated guard with both hooks inside their thighs. You can sweep, elevate or take the back.",420,420],["back","Back control","Behind them with hooks (or a body triangle) and a seatbelt grip. The best position to finish from.",710,420]],"edges":[["stand","side","doubleleg","",-72],["cg","mount","scissor","",-46],["cg","mount","hipbump","",46],["bf","side","butterfly","",0],["mb","cg","elbowknee","",0],["mb","gtop","upa","",0],["gtop","side","","Guard pass",0],["side","mount","","Knee slide",0],["mount","back","","Back take",0]],"finishes":{"cg":["armbar","triangle","kimura","guillotine"],"mount":["americana","crosschoke"],"back":["rnc","bowarrow"]},"chains":{"armbar":[["triangle","They pull the arm out or stack you"],["kimura","They hug the arm to their chest"]],"triangle":[["armbar","They post an arm to defend"],["kimura","They pull the trapped arm in tight"]],"kimura":[["guillotine","They sit up out of the grip"],["armbar","They turn away to escape the shoulder lock"]],"hipbump":[["kimura","They post a hand to block the sweep"],["guillotine","They sit up and posture"]],"scissor":[["hipbump","They sprawl their legs back"],["triangle","They post on the mat with an arm"]],"guillotine":[["hipbump","They stay heavy and fight the choke"]],"crosschoke":[["americana","They defend the collar with a hand"]],"americana":[["crosschoke","They pull the arm back in close"]],"rnc":[["bowarrow","They tuck the chin and defend the neck"]],"bowarrow":[["rnc","They defend the collar: switch to the arm-under choke"]],"butterfly":[["hipbump","They post a hand to stop the sweep (shown from closed guard)"]],"upa":[["elbowknee","They post wide to block the bridge"]],"elbowknee":[["upa","They lift their hips to stop the shrimp"]]}}
 }
 </script>
 <script>
 "use strict";
 /* =========================================================================
-   BJJ Coach v1.3.1 — application script
+   BJJ Coach v1.4.0 — application script
    ========================================================================= */
-const APP = Object.freeze({ name: "BJJ Coach", version: "1.3.1", file: "bjj_coach_v1.3.1.html", storeKey: "bjjcoach.progress.v1" });
+const APP = Object.freeze({ name: "BJJ Coach", version: "1.4.0", file: "bjj_coach_v1.4.0.html", storeKey: "bjjcoach.progress.v1" });
 
 /* ------------------------------ helpers ------------------------------ */
 const $ = (s, r = document) => r.querySelector(s);
@@ -614,7 +682,7 @@ const CONTENT = (() => {
   catch (e) { document.body.prepend(el("p", { text: "Content failed to load: " + e.message })); throw e; }
 })();
 const { techs: TECHS, tips: TIPS, belts: BELTS, gloss: GLOSS, beltGuide: BELT_GUIDE, beltMeta: BELT_META, study: STUDY, masters: MASTERS,
-  ladder: LADDER, points: POINTS, safety: SAFETY, tap: TAP, etiq: ETIQ, hyg: HYG } = CONTENT;
+  ladder: LADDER, points: POINTS, safety: SAFETY, tap: TAP, etiq: ETIQ, hyg: HYG, flow: FLOW } = CONTENT;
 GLOSS.sort((a, b) => a[0].localeCompare(b[0])); // sorted once at load
 // Pre-resolve all poses once (IK solved at load; O(frames) not O(frames × fps)).
 for (const T of TECHS) for (const f of T.frames) {
@@ -900,6 +968,7 @@ function selectTech(id, push) {
   const st = $("#tSteps"); st.textContent = "";
   t.frames.forEach((f, i) => st.append(el("li", null, el("button", { text: f.c, onclick: () => Anim.jump(i) }))));
   const cb = $("#tLearned"); cb.checked = Store.isDone("t_" + t.id); cb.dataset.id = t.id;
+  renderTFlow(t);
   Anim.load(t);
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) Anim.play(false);
   renderList();
@@ -916,12 +985,18 @@ const Timer = (() => {
   // background (page timers drop to ~1 Hz), so the clock and beeps stay on time. Falls back to setInterval.
   const ticker = (() => {
     let w = null, iv = 0;
-    const fallback = () => { if (w) { w.terminate(); w = null; } if (!iv) iv = setInterval(loop, 100); };
+    const fallback = () => { if (w) { w.terminate(); w = null; } if (!iv) iv = setInterval(loop, ms); };
+    let ms = 100; // 1.4.0: 100 ms while visible, 250 ms while the tab is hidden (the clock is deadline-based, so it stays exact)
     return {
+      rate(n) { // switch the tick rate without restarting the session
+        ms = n;
+        if (w) { try { w.postMessage(n); } catch (_) {} }
+        else if (iv) { clearInterval(iv); iv = setInterval(loop, ms); }
+      },
       start() {
         this.stop();
         try {
-          const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),100)"], { type: "text/javascript" }));
+          const url = URL.createObjectURL(new Blob(["let t=setInterval(()=>postMessage(0)," + ms + ");onmessage=e=>{clearInterval(t);t=setInterval(()=>postMessage(0),+e.data||100)}"], { type: "text/javascript" }));
           w = new Worker(url); URL.revokeObjectURL(url); w.onmessage = loop; w.onerror = fallback;
         } catch (_) { fallback(); }
       },
@@ -1017,10 +1092,10 @@ const Timer = (() => {
     active() { return state === "run" || state === "paused"; },
     mode: () => ticker.mode(),
     preset(w, r, n) { if (this.active()) return; $("#fWork").value = fmt(w); $("#fRest").value = r ? fmt(r) : "0:00"; $("#fRounds").value = n; this.reset(); },
-    relock() { if (state === "run") lock(true); }, ui
+    relock() { if (state === "run") lock(true); }, rate: n => ticker.rate(n), ui
   };
 })();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) Timer.relock(); });
+document.addEventListener("visibilitychange", () => { Timer.rate(document.hidden ? 250 : 100); if (!document.hidden) Timer.relock(); });
 
 const PRESETS = [
   { n: "Drilling 3:00 / 0:30 ×6", w: 180, r: 30, k: 6 },
@@ -1199,12 +1274,181 @@ function renderMasters() {
 /* =========================================================================
    Navigation + wiring
    ========================================================================= */
-const VIEWS = ["learn", "train", "curriculum", "beltguide", "masters", "positions", "rules", "glossary"];
+const VIEWS = ["learn","train","curriculum","beltguide","masters","flowmap","positions","rules","glossary"];
+
+/* =========================================================================
+   FLOW MAP (1.4.0): positions + technique transitions, "if it's defended" chains, route planner.
+   All data comes from CONTENT.flow; the SVG is built with createElementNS (no innerHTML).
+   ========================================================================= */
+const SVGNS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, ...kids) {
+  const n = document.createElementNS(SVGNS, tag);
+  if (attrs) for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === "text") n.textContent = v; else n.setAttribute(k, v); }
+  for (const c of kids) if (c) n.append(c);
+  return n;
+}
+const FM = (() => {
+  const NODE = Object.fromEntries(FLOW.nodes.map(n => [n[0], { id: n[0], name: n[1], desc: n[2], x: n[3], y: n[4] }]));
+  const short = n => n.replace(/\s*\(.*?\)/g, "").replace(/ from (Mount|Guard|Back)$/, ""); // compact arrow labels
+  const EDGES = FLOW.edges.map(([from, to, tech, label, bend], i) => {
+    const t = tech ? TECHS.find(x => x.id === tech) : null;
+    return { i, from, to, tech: t, name: t ? t.name : label, short: short(t ? t.name : label), bend, cat: t ? t.cat : "Concept", level: t ? t.level : null };
+  });
+  const CATCOL = { Sweep: "#38bdf8", Escape: "#4ade80", Takedown: "#c084fc", Submission: "#f87171", Concept: "#8793a6" };
+  const NW = 156, NH = 54;
+  let sel = null, lvl = "All levels"; // sel: {k:"edge"|"node", id}
+  const techName = id => (TECHS.find(t => t.id === id) || { name: id }).name;
+  const nodeName = id => NODE[id].name;
+  // Where a technique lives on the map (edge or finish pill); used by the Learn card.
+  function placeOf(id) {
+    const e = EDGES.find(x => x.tech && x.tech.id === id);
+    if (e) return { kind: "edge", edge: e };
+    for (const n in FLOW.finishes) if (FLOW.finishes[n].includes(id)) return { kind: "finish", node: n };
+    return null;
+  }
+  // Clip a ray from a node centre towards (tx,ty) at the node box edge.
+  function clip(n, tx, ty, pad) {
+    const dx = tx - n.x, dy = ty - n.y, hw = NW / 2 + pad, hh = NH / 2 + pad;
+    const t = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
+    return [n.x + dx * t, n.y + dy * t];
+  }
+  function geom(e) {
+    const a = NODE[e.from], b = NODE[e.to], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const cx = mx + (-dy / len) * e.bend * 2, cy = my + (dx / len) * e.bend * 2; // control point (peak = half of 2*bend)
+    const p0 = clip(a, cx, cy, 3), p2 = clip(b, cx, cy, 6);
+    return { p0, p2, c: [cx, cy], mid: [.25 * p0[0] + .5 * cx + .25 * p2[0], .25 * p0[1] + .5 * cy + .25 * p2[1]] };
+  }
+  const dimmed = e => lvl !== "All levels" && e.level && e.level !== lvl;
+  const done = id => Store.isDone("t_" + id);
+
+  function render() {
+    const svg = $("#fmSvg"); svg.textContent = "";
+    const defs = sv("defs");
+    for (const k in CATCOL) defs.append(sv("marker", { id: "fma-" + k, viewBox: "0 0 10 10", refX: 9, refY: 5, markerUnits: "userSpaceOnUse", markerWidth: 11, markerHeight: 11, orient: "auto" }, sv("path", { d: "M0 0L10 5L0 10z", fill: CATCOL[k] })));
+    svg.append(defs);
+    const gE = sv("g"), gN = sv("g");
+    for (const e of EDGES) {
+      const g = geom(e), col = CATCOL[e.cat], selected = sel && sel.k === "edge" && sel.id === e.i;
+      const isC = !e.tech;
+      const d = "M" + g.p0.join(" ") + " Q" + g.c.join(" ") + " " + g.p2.join(" ");
+      const w = Math.max(30, e.short.length * 7.2 + 16) + (e.tech && done(e.tech.id) ? 14 : 0);
+      const grp = sv("g", { class: "fm-g fm-edge" + (isC ? " concept" : "") + (dimmed(e) ? " dim" : ""), role: "button", tabindex: "0",
+        "aria-pressed": selected ? "true" : "false", "aria-label": (isC ? "Transition: " : "") + e.name + ", " + nodeName(e.from) + " to " + nodeName(e.to) + (e.tech && done(e.tech.id) ? ", learned" : "") },
+        sv("path", { class: "fm-hit", d }),
+        sv("path", { class: "fm-line", d, stroke: col, "stroke-dasharray": isC ? "6 5" : null, "marker-end": "url(#fma-" + e.cat + ")" }),
+        sv("rect", { class: "fm-lbl fm-box", x: g.mid[0] - w / 2, y: g.mid[1] - 11, width: w, height: 22, rx: 11, stroke: col }),
+        sv("text", { x: g.mid[0] - (e.tech && done(e.tech.id) ? 7 : 0), y: g.mid[1] + 4, text: e.short }),
+        e.tech && done(e.tech.id) ? sv("text", { class: "fm-ok", x: g.mid[0] + w / 2 - 12, y: g.mid[1] + 4, text: "✓" }) : null);
+      const act = () => select({ k: "edge", id: e.i });
+      grp.addEventListener("click", act);
+      grp.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); act(); } });
+      gE.append(grp);
+    }
+    for (const id in NODE) {
+      const n = NODE[id], fin = FLOW.finishes[id] || [], selected = sel && sel.k === "node" && sel.id === id;
+      const grp = sv("g", { class: "fm-g fm-node", role: "button", tabindex: "0", "aria-pressed": selected ? "true" : "false",
+        "aria-label": n.name + (fin.length ? ", " + fin.length + " submission finishes" : "") },
+        sv("rect", { class: "fm-box", x: n.x - NW / 2, y: n.y - NH / 2, width: NW, height: NH, rx: 10 }),
+        sv("text", { x: n.x, y: n.y + (fin.length ? -2 : 5), text: n.name }),
+        fin.length ? sv("text", { class: "sub", x: n.x, y: n.y + 15, text: "⚔ " + fin.length + " finishes" }) : null);
+      const act = () => select({ k: "node", id });
+      grp.addEventListener("click", act);
+      grp.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); act(); } });
+      gN.append(grp);
+    }
+    svg.append(gE, gN);
+    renderLevels(); renderDetail(); renderTable(); renderDrills();
+  }
+  function renderLevels() {
+    const box = $("#fmLevels"); box.textContent = "";
+    for (const l of LEVELS) box.append(el("button", { class: "chip", "aria-pressed": l === lvl ? "true" : "false", text: l, onclick: () => { lvl = l; render(); } }));
+  }
+  function learnBtn(id, text) { return el("button", { class: "btn", text: text || "▶ Watch animation", onclick: () => { selectTech(id, true); showView("learn"); } }); }
+  function chainList(id) {
+    const list = FLOW.chains[id]; if (!list || !list.length) return null;
+    const ul = el("ul", { class: "fm-chain" });
+    for (const [to, when] of list) ul.append(el("li", null, el("button", { class: "btn", onclick: () => { selectTech(to, true); showView("learn"); } }, el("b", { text: techName(to) }), el("span", { class: "muted", text: " — " + when }))));
+    return ul;
+  }
+  function renderDetail() {
+    const box = $("#fmDetail"); box.textContent = "";
+    if (!sel) { box.append(el("h3", { text: "Select an arrow or a position", style: "margin-top:0" }), el("p", { class: "muted", text: "Tap a technique arrow to see what it does and what to try when it is defended. Tap a position to see where you can go from there and which submissions finish from it." })); return; }
+    if (sel.k === "edge") {
+      const e = EDGES[sel.id];
+      box.append(el("h3", { text: e.name, style: "margin-top:0" }),
+        el("div", null, el("span", { class: "tag", text: e.cat }), e.level ? el("span", { class: "tag", text: e.level }) : null),
+        el("p", { text: nodeName(e.from) + " → " + nodeName(e.to) }));
+      if (e.tech) {
+        box.append(el("p", { class: "muted", text: e.tech.summary }), learnBtn(e.tech.id));
+        const c = chainList(e.tech.id); if (c) box.append(el("h4", { text: "If it's defended, try" }), c);
+      } else box.append(el("p", { class: "muted", text: "A general transition. A dedicated animation for it is not in the app yet." }));
+    } else {
+      const n = NODE[sel.id], out = EDGES.filter(e => e.from === n.id), inn = EDGES.filter(e => e.to === n.id), fin = FLOW.finishes[n.id] || [];
+      box.append(el("h3", { text: n.name, style: "margin-top:0" }), el("p", { class: "muted", text: n.desc }));
+      const link = (e, other) => el("button", { class: "btn", onclick: () => select({ k: "edge", id: e.i }) }, el("b", { text: e.name }), el("span", { class: "muted", text: " → " + nodeName(other) }));
+      if (out.length) { box.append(el("h4", { text: "Moves from here" })); const p = el("div", { class: "fm-pills" }); for (const e of out) p.append(link(e, e.to)); box.append(p); }
+      if (inn.length) { box.append(el("h4", { text: "Arrives here from" })); const p = el("div", { class: "fm-pills" }); for (const e of inn) p.append(el("button", { class: "btn", onclick: () => select({ k: "edge", id: e.i }) }, el("b", { text: e.name }), el("span", { class: "muted", text: " ← " + nodeName(e.from) }))); box.append(p); }
+      if (fin.length) { box.append(el("h4", { text: "Submission finishes" })); const p = el("div", { class: "fm-pills" }); for (const id of fin) p.append(el("button", { class: "btn", onclick: () => { selectTech(id, true); showView("learn"); } }, (done(id) ? "✓ " : "") + techName(id))); box.append(p); }
+      if (!out.length && !inn.length && !fin.length) box.append(el("p", { class: "muted", text: "No transitions recorded yet." }));
+    }
+  }
+  function renderTable() {
+    const tb = $("#fmTable"); tb.textContent = "";
+    for (const e of EDGES) tb.append(el("tr", null, el("td", { text: nodeName(e.from) }), el("td", null, e.tech ? el("button", { class: "btn", text: e.name, onclick: () => select({ k: "edge", id: e.i }) }) : el("span", { class: "muted", text: e.name })), el("td", { text: nodeName(e.to) })));
+    for (const n in FLOW.finishes) for (const id of FLOW.finishes[n]) tb.append(el("tr", null, el("td", { text: nodeName(n) }), el("td", null, el("button", { class: "btn", text: techName(id) + " (finish)", onclick: () => { selectTech(id, true); showView("learn"); } })), el("td", { text: "Tap" })));
+  }
+  function renderDrills() {
+    const box = $("#fmDrills"); box.textContent = "";
+    for (const t of TECHS) if (t.cat === "Solo drill") box.append(el("button", { class: "chip", text: (done(t.id) ? "✓ " : "") + t.name, onclick: () => { selectTech(t.id, true); showView("learn"); } }));
+  }
+  // Shortest route (fewest transitions) between two positions; BFS over directed edges.
+  function route(from, to) {
+    if (from === to) return [];
+    const prev = new Map([[from, null]]), q = [from];
+    while (q.length) {
+      const u = q.shift();
+      for (const e of EDGES) if (e.from === u && !prev.has(e.to)) { prev.set(e.to, e); if (e.to === to) { const path = []; for (let c = to; prev.get(c); c = prev.get(c).from) path.unshift(prev.get(c)); return path; } q.push(e.to); }
+    }
+    return null;
+  }
+  function renderRoute() {
+    const f = $("#fmFrom").value, t = $("#fmTo").value, ol = $("#fmRoute"); ol.textContent = "";
+    const r = route(f, t);
+    if (r === null) { ol.append(el("li", { class: "muted", text: "No route from " + nodeName(f) + " to " + nodeName(t) + " on this map." })); return; }
+    if (!r.length) { ol.append(el("li", { class: "muted", text: "You are already there." })); return; }
+    for (const e of r) ol.append(el("li", null, el("b", { text: e.name }), " (" + nodeName(e.from) + " → " + nodeName(e.to) + ")"));
+    const fin = FLOW.finishes[t]; if (fin && fin.length) ol.append(el("li", { class: "muted", text: "Finish with: " + fin.map(techName).join(", ") }));
+  }
+  function select(s) { sel = s; render(); }
+  function init() {
+    for (const id of ["#fmFrom", "#fmTo"]) { const sl = $(id); for (const n in NODE) sl.append(el("option", { value: n, text: NODE[n].name })); sl.onchange = renderRoute; }
+    $("#fmFrom").value = "stand"; $("#fmTo").value = "back"; renderRoute();
+  }
+  return { render, init, select, placeOf, techName, nodeName, route, selectTech: id => { const p = placeOf(id); if (p && p.kind === "edge") sel = { k: "edge", id: p.edge.i }; else if (p) sel = { k: "node", id: p.node }; },
+           data: () => ({ nodes: Object.keys(NODE), edges: EDGES.map(e => [e.from, e.to, e.tech && e.tech.id]) }) };
+})();
+// Learn-view card: where this technique sits on the map and what to try if it is defended.
+function renderTFlow(t) {
+  const box = $("#tFlow"); box.textContent = "";
+  const place = FM.placeOf(t.id), chain = FLOW.chains[t.id];
+  if (!place && !chain) { box.hidden = true; return; }
+  box.hidden = false;
+  box.append(el("h3", { text: "Flow: if it's defended", style: "margin-top:0" }));
+  if (place) box.append(el("p", { class: "muted", text: place.kind === "edge" ? FM.nodeName(place.edge.from) + " → " + FM.nodeName(place.edge.to) : "Finish from " + FM.nodeName(place.node) }));
+  if (chain) {
+    const ul = el("ul", { class: "fm-chain" });
+    for (const [to, when] of chain) ul.append(el("li", null, el("button", { class: "btn", onclick: () => selectTech(to, true) }, el("b", { text: FM.techName(to) }), el("span", { class: "muted", text: " — " + when }))));
+    box.append(ul);
+  }
+  box.append(el("p", { style: "margin-bottom:0" }, el("button", { class: "btn", text: "🗺️ Show on the flow map", onclick: () => { FM.selectTech(t.id); showView("flowmap"); } })));
+}
 function showView(v) {
   if (!VIEWS.includes(v)) v = "learn";
   document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.view === v; b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
   Anim.setActive(v === "learn"); // animation runs only while visible; the user's Play/Pause choice is kept
+  if (v === "flowmap") FM.render(); // redraw on entry so learned ticks are current
   // FIX 1.1.1: keep the hash in step with the tab so reload/share/back land in the same place.
   const hash = v === "learn" ? "#learn/" + Anim.current.id : v === "beltguide" ? "#beltguide/" + bgBelt : "#" + v;
   try { if (location.hash !== hash) history.replaceState(null, "", hash); } catch (_) {}
@@ -1220,7 +1464,7 @@ function routeFromHash() {
 function init() {
   // Version consistency guard: every visible version string comes from APP.version.
   $("#verPill").textContent = "v" + APP.version;
-  renderStatic(); renderFilters(); selectTech(TECHS[0].id, false); renderBelts(); renderBeltGuide(); renderMasters(); persistMsg(); Timer.reset();
+  renderStatic(); renderFilters(); selectTech(TECHS[0].id, false); renderBelts(); renderBeltGuide(); renderMasters(); FM.init(); persistMsg(); Timer.reset();
   $("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-view]"); if (b) showView(b.dataset.view); });
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-controls", "view-" + b.dataset.view));
   // Tabs pattern: Arrow/Home/End move between tabs (roving tabindex is set in showView).
@@ -1280,11 +1524,21 @@ function init() {
   if (/[?&]debug\b/.test(location.search) && IK_LOG.length) console.warn("IK:", IK_LOG);
 }
 // Test hook (read-only): used by the repo's verification script.
-window.BJJ = Object.freeze({ APP, TECHS, MASTERS, STUDY, BELTS, BELT_GUIDE, fk, S, IK_LOG, selectTech: id => selectTech(id, false), jump: i => Anim.jump(i), timerMode: () => Timer.mode() });
+window.BJJ = Object.freeze({ APP, TECHS, MASTERS, STUDY, BELTS, BELT_GUIDE, fk, S, IK_LOG, FLOW, route: (a, b) => FM.route(a, b), selectTech: id => selectTech(id, false), jump: i => Anim.jump(i), timerMode: () => Timer.mode() });
 init();
 // Offline / installable: cache the app with a service worker (https or localhost only; skipped on file://).
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !/[?&]nosw\b/.test(location.search))
-  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  window.addEventListener("load", () => {
+    // 1.4.0: a new service worker that takes over an already-controlled page means a newer app version is cached.
+    // Show a banner instead of reloading, so a running round timer is never interrupted.
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!had || $("#updBar")) return;
+      document.body.append(el("div", { id: "updBar", class: "updbar", role: "status" }, el("span", { text: "A new version is ready." }),
+        el("button", { class: "btn primary", text: "Reload", onclick: () => location.reload() }), el("button", { class: "btn", text: "Later", onclick: () => $("#updBar").remove() })));
+    });
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
 </script>
 </body>
 </html>
