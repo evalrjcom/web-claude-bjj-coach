@@ -279,6 +279,29 @@ if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p
   await p.click("#fmZoomReset"); ok("T36h reset returns to 100%", (await p.textContent("#fmZoomReset")) === "100%");
   ok("T36i half guard bottom techniques on the map", (await p.evaluate(() => BJJ.TECHS.filter(t => /^half(recover|sweep)$/.test(t.id)).length)) === 2 && (await p.evaluate(() => BJJ.route("cg", "half"))).length === 2);
   ok("T36j no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
+
+// T37 UI/UX layer: theme, progress ring, prev/next technique, resume, toast, help dialog, welcome card
+{ const n0 = errs.length; const p = await fresh(); 
+  ok("T37a welcome card shown on first visit and dismissible", (await p.isVisible("#welcome")) && (await p.click("#wHide"), !(await p.isVisible("#welcome"))));
+  await p.reload(); await p.waitForSelector("#anim", { state: "attached" }); ok("T37b welcome stays dismissed", !(await p.isVisible("#welcome")));
+  const th0 = await p.evaluate(() => document.documentElement.dataset.theme); await p.click("#themeBtn"); await p.click("#themeBtn");
+  const pref = await p.evaluate(() => JSON.parse(localStorage.getItem("bjjcoach.ui.v1")).theme); ok("T37c theme button cycles and persists (auto>light>dark)", pref === "dark" && (await p.evaluate(() => document.documentElement.dataset.theme)) === "dark", th0 + "->" + pref);
+  await p.reload(); ok("T37d saved theme applied on load", (await p.evaluate(() => document.documentElement.dataset.theme)) === "dark");
+  await p.click("#tNextT"); ok("T37e Next technique", (await p.evaluate(() => location.hash)) === "#learn/bridge" && (await p.textContent("#tPos")) === "2 of 27");
+  await p.keyboard.press("]"); await p.keyboard.press("["); ok("T37f [ ] keys move between techniques", (await p.evaluate(() => location.hash)) === "#learn/bridge");
+  await p.keyboard.press("]"); await p.keyboard.press("]");
+  await p.reload({ waitUntil: "load" }); await p.goto(url); await p.waitForSelector("#anim", { state: "attached" }); await sleep(100);
+  ok("T37g resumes the last technique when there is no hash", (await p.textContent("#tName")).length > 0 && (await p.evaluate(() => location.hash)) !== "#learn/shrimp", await p.evaluate(() => location.hash));
+  await p.check("#tLearned"); ok("T37h toast on marking learned", /Nice! 1 of \d+/.test(await p.textContent("#toast")) && (await p.textContent("#progTxt")) === "1");
+  await p.keyboard.press("?"); ok("T37i '?' opens the help dialog", await p.evaluate(() => document.getElementById("helpDlg").open)); await p.keyboard.press("Escape");
+  await p.click("#progBtn"); ok("T37j progress ring opens the curriculum", (await p.evaluate(() => location.hash)) === "#curriculum");
+  await p.context().close();
+  const m = await fresh({ cfg: { viewport: { width: 390, height: 844 } } }); await m.evaluate(() => localStorage.setItem("bjjcoach.ui.v1", JSON.stringify({ welcomed: true }))); await m.reload(); await m.waitForSelector("#anim", { state: "attached" });
+  ok("T37k phone: technique list hidden until Browse is tapped", !(await m.isVisible("#techList")) && (await m.isVisible("#browseBtn")));
+  await m.click("#browseBtn"); ok("T37l Browse opens the list", await m.isVisible("#techList")); await m.locator("#techList .titem >> nth=3").click(); await sleep(150);
+  ok("T37m picking a technique closes the drawer and loads it", !(await m.isVisible("#techList")) && (await m.evaluate(() => location.hash)).startsWith("#learn/"));
+  ok("T37n phone: no horizontal overflow", !(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
+  ok("T37o no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await m.context().close(); }
 console.log(res.map(r => r.join("  ")).join("\n")); console.log("PAGE ERRORS:", JSON.stringify(errs));
 await br.close(); server.close();
 process.exit(res.some(r => r[0] === "FAIL") || errs.length ? 1 : 0);

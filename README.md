@@ -1,9 +1,9 @@
-# web-claude-bjj-coach — BJJ Coach v1.7.0
+# web-claude-bjj-coach — BJJ Coach v1.8.0
 
 An animated beginner **Brazilian Jiu-Jitsu coach / instructor** that runs entirely in the browser on GitHub Pages.
 
 **Live:** https://evalrjcom.github.io/web-claude-bjj-coach/
-**App file:** `bjj_coach_v1.7.0.html` (`index.html` forwards to it and keeps `#` deep links)
+**App file:** `bjj_coach_v1.8.0.html` (`index.html` forwards to it and keeps `#` deep links)
 
 ## Features
 - **Learn:** 18 animated, step-by-step techniques with teaching overlays (gold rings and labels on what to focus on, dashed arrows for what moves next, motion trails, a scrub bar and a TAP cue on submissions), with two figures (You in blue, Partner in white), filterable by belt level and category: shrimp, bridge, technical stand-up, back breakfall, upa and elbow-knee mount escapes, scissor and hip bump sweeps, armbar, triangle, kimura, Americana, cross-collar choke from mount, rear-naked choke, double-leg takedown, plus the blue-belt guillotine, butterfly sweep and bow-and-arrow choke. Each one has play/pause and step controls, speed, loop, a ghost of the next step, a mirror for the other side, key details, common mistakes, a drill prescription and safety notes.
@@ -28,6 +28,7 @@ SemVer. Every version string (filename, header, `<title>`, banner, footer, `APP.
 
 | Version | Date | Notes |
 |---|---|---|
+| 1.8.0 | 2026-12-21 | UI/UX pass: phone browse drawer, light/dark theme, progress ring, prev/next technique, resume, welcome card, toasts, shortcuts dialog |
 | 1.7.0 | 2026-12-21 | Roomier map with zoom, half guard (bottom) with recovery and sweep, Learn search |
 | 1.6.0 | 2026-12-21 | Half guard, knee on belly and north-south with 4 new techniques; shareable My game plan; plan gap warnings |
 | 1.5.0 | 2026-12-21 | Flow map: animations for Knee Cut Pass, Knee Slide to Mount and Back Take from Mount; My game plan; per-position coverage |

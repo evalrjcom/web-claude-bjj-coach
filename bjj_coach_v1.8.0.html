@@ -1,11 +1,18 @@
 <!DOCTYPE html>
 <!--
-  bjj_coach_v1.7.0.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
+  bjj_coach_v1.8.0.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
   Repo:    https://github.com/evalrjcom/web-claude-bjj-coach   (served via GitHub Pages)
-  Version: 1.7.0
+  Version: 1.8.0
   Single file, zero dependencies, no network calls, no tracking.
 
   CHANGELOG
+  1.8.0 (2026-12-21)  -- UI/UX pass
+    - Phone: a "Browse techniques" drawer replaces four rows of filters, so the animation is the first thing you see; picking a
+      technique closes the drawer and scrolls to it. Bigger touch targets, scrolling timer presets, safe-area padding.
+    - Light, dark and auto theme (header button, saved, no flash). Header progress ring (techniques learned) opens the curriculum.
+    - Prev/Next technique buttons and the [ ] keys; resume on the last technique; first-visit welcome card; toast when you mark
+      a technique learned; "?" opens a shortcuts dialog; skip link; clearer focus rings; pill-style display toggles; the tab bar
+      scrolls the active tab into view and wraps on wide screens.
   1.7.0 (2026-12-21)  -- roomier map, zoom, half guard bottom, search
     - Flow map re-laid out with more spacing (12 positions) and zoom controls (100-300%) in a scrolling area.
     - NEW position Half guard (bottom) with Half Guard Recovery (escape) and Half Guard Underhook Sweep.
@@ -111,7 +118,11 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="description" content="BJJ Coach — animated beginner Brazilian Jiu-Jitsu instructor: fundamentals, escapes, sweeps, submissions, round timer and belt curriculum tracker.">
-<title>BJJ Coach v1.7.0</title>
+<title>BJJ Coach v1.8.0</title>
+<script>
+/* 1.8.0: apply the saved theme before first paint (auto = follow the OS). */
+(function () { var t = "dark"; try { var u = JSON.parse(localStorage.getItem("bjjcoach.ui.v1") || "{}"); t = u.theme === "light" || u.theme === "dark" ? u.theme : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch (e) {} document.documentElement.dataset.theme = t; })();
+</script>
 <style>
 :root{
   --bg:#0f1720;--panel:#16212d;--panel2:#1c2a39;--line:#2a3b4f;--ink:#e8eef5;--mute:#9db0c4;
@@ -249,6 +260,83 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .updbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#14284a;border:1px solid var(--accent);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow)}
+
+/* ===== 1.8.0 UI/UX layer ===== */
+[data-theme="light"]{--bg:#f3f6fb;--panel:#fff;--panel2:#edf2f9;--line:#d3dcea;--ink:#0e1b2d;--mute:#4a5c73;--accent:#2563eb;--shadow:0 4px 18px rgba(20,45,90,.10);--accent2:#16a34a}
+[data-theme="light"] a{color:#1d4ed8}
+[data-theme="light"] header{background:rgba(255,255,255,.9)}
+[data-theme="light"] .chip[aria-pressed="true"]{background:#dbe8ff;color:#0b2a6b;border-color:var(--accent)}
+[data-theme="light"] .titem[aria-current="true"],[data-theme="light"] .steps button[aria-current="true"]{background:#e3edff}
+[data-theme="light"] .callout{background:#fff4dc}
+[data-theme="light"] .callout.safe{background:#ffe9e9}
+[data-theme="light"] .btn.bad{background:#dc2626;border-color:#b91c1c}
+[data-theme="light"] .bar{background:#e2e8f2}
+[data-theme="light"] .updbar{background:#e3edff}
+[data-theme="light"] .fm-table th,[data-theme="light"] .fm-table td{border-color:var(--line)}
+:root{color-scheme:dark}[data-theme="light"]{color-scheme:light}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+:focus-visible{outline:3px solid #fbbf24;outline-offset:2px;border-radius:6px}
+button,.chip,.titem,.card{transition:background-color .15s,border-color .15s,transform .1s,box-shadow .15s}
+button:not(:disabled):active{transform:scale(.97)}
+.btn:not(:disabled):hover,.chip:hover,.titem:hover,nav button:hover{border-color:var(--accent)}
+.card{box-shadow:var(--shadow)}
+.wrap{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+/* header tools */
+.top .tools{display:flex;gap:6px;align-items:center;margin-left:8px}
+.ver{margin-left:auto}
+.tbtn{width:40px;height:40px;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-size:17px;padding:0;position:relative}
+.ring{--p:0;width:40px;height:40px;border-radius:50%;background:conic-gradient(var(--accent2) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;border:0;padding:0}
+.ring b{width:30px;height:30px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:11px;font-weight:700}
+nav{scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+nav{gap:4px}
+nav button{min-height:40px;scroll-snap-align:center;padding:8px 11px;font-size:14px}
+@media (min-width:1000px){nav{flex-wrap:wrap;overflow:visible}}
+@media (max-width:999px){nav{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:30px}}
+/* welcome + browse */
+.welcome{margin-bottom:14px;background:linear-gradient(135deg,rgba(59,130,246,.18),rgba(34,197,94,.12));border-color:var(--accent)}
+.welcome h2{margin:0 0 6px;font-size:18px}
+.welcome ol{margin:6px 0 10px;padding-left:20px;line-height:1.6}
+.welcome .row{display:flex;gap:8px;flex-wrap:wrap}
+.resume{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.browse{display:none;width:100%;justify-content:space-between;align-items:center;gap:8px;text-align:left;min-height:48px}
+.browse small{color:var(--mute);display:block}
+@media (max-width:560px){.brand small,.ver{display:none}.card.tip{display:none}}
+.wsum{display:none;margin:4px 0 10px}
+@media (max-width:860px){
+  .welcome ol{display:none}.wsum{display:block}
+  .browse{display:flex}
+  #browsePanel{display:none;margin-top:10px}
+  #browsePanel.open{display:block}
+  #browsePanel .tlist{flex-direction:column;max-height:46vh;overflow:auto}
+  .titem{min-width:0}
+  .tip{font-size:14px}
+  .btn{min-height:44px}
+  .presets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+  .presets .chip{white-space:nowrap}
+  .timer .controls .btn{flex:1 1 40%}
+}
+/* technique header + stepper */
+.tstep{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 10px}
+.tstep .btn{min-height:40px;padding:6px 12px}
+.tstep .pos{color:var(--mute);font-size:13px}
+/* toggles as pills */
+.controls .toggle{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);min-height:36px;cursor:pointer}
+.controls .toggle:has(input:checked){border-color:var(--accent);color:var(--ink);background:rgba(59,130,246,.16)}
+.controls .toggle input{width:16px;height:16px}
+#bPlay{min-width:104px}
+/* toast */
+#toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--panel);border:1px solid var(--accent2);color:var(--ink);padding:10px 16px;border-radius:999px;box-shadow:var(--shadow);z-index:60;font-size:14px;max-width:92vw;transition:opacity .2s,transform .2s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+/* help dialog */
+dialog#helpDlg{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:min(480px,92vw);padding:18px}
+dialog#helpDlg::backdrop{background:rgba(0,0,0,.55)}
+dialog#helpDlg h2{margin:0 0 10px}
+dialog#helpDlg table{border-collapse:collapse;width:100%;font-size:14px}
+dialog#helpDlg td{padding:5px 6px;border-bottom:1px solid var(--line)}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-family:ui-monospace,monospace;font-size:12px}
+.skip{position:absolute;left:-999px;top:0;background:var(--accent);color:#fff;padding:8px 12px;border-radius:0 0 8px 0;z-index:100}
+.skip:focus{left:0}
 /* 1.4.0 flow map */
 #fmRoute li{padding:5px 0;font-size:14px}
 .fm-cover{margin:0 0 6px;font-size:14px;color:var(--mute)}
@@ -293,12 +381,18 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="wrap">
     <div class="top">
       <div class="logo" aria-hidden="true">BJJ</div>
       <div class="brand"><h1>BJJ Coach</h1><small>Your animated beginner instructor</small></div>
-      <span class="ver" id="verPill">v1.7.0</span>
+      <span class="ver" id="verPill">v1.8.0</span>
+      <div class="tools">
+        <button class="tbtn ring" id="progBtn" aria-label="Progress"><b id="progTxt">0</b></button>
+        <button class="tbtn" id="themeBtn" aria-label="Theme">🌓</button>
+        <button class="tbtn" id="helpBtn" aria-label="Keyboard shortcuts and help">?</button>
+      </div>
     </div>
     <nav role="tablist" aria-label="Sections" id="tabs">
       <button role="tab" data-view="learn" aria-selected="true">🥋 Learn</button>
@@ -314,20 +408,29 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
   <!-- ============================== LEARN ============================== -->
   <section class="view on" id="view-learn" role="tabpanel" aria-label="Learn">
+    <div class="card welcome" id="welcome" hidden>
+      <h2>Welcome to BJJ Coach 👋</h2>
+      <ol><li><b>Watch</b> a technique: play, pause or drag the slider.</li><li><b>Drill</b> it with a partner using the Train timer.</li><li><b>Mark it learned</b> and track your belt progress.</li></ol>
+      <p class="wsum"><b>Watch</b> → <b>Drill</b> → <b>Mark learned</b>.</p>
+      <div class="row"><button class="btn primary" id="wStart">Start with the Shrimp ▶</button><button class="btn" id="wHide">Got it</button></div>
+    </div>
     <div class="card tip" style="margin-bottom:14px">
       <div class="ico" aria-hidden="true">💡</div>
       <div><b>Coach's tip of the day:</b> <span id="tipText"></span></div>
     </div>
     <div class="grid learn">
       <aside class="card">
-        <input type="search" id="techSearch" class="search" placeholder="Search techniques and positions (press /)" aria-label="Search techniques and positions" maxlength="60" autocomplete="off">
+        <button class="btn browse" id="browseBtn" aria-expanded="false" aria-controls="browsePanel"><span>☰ Browse <span id="browseCount"></span> techniques<small id="browseCur"></small></span><span aria-hidden="true">▾</span></button>
+        <div id="browsePanel">
+        <input type="search" id="techSearch" class="search" placeholder="Search (press /)" aria-label="Search techniques and positions" maxlength="60" autocomplete="off">
         <div class="chips" id="posHits" aria-label="Matching positions"></div>
         <div class="chips" id="levels" role="group" aria-label="Filter by belt level"></div>
         <div class="chips" id="filters" role="group" aria-label="Filter techniques"></div>
         <div class="tlist" id="techList"></div>
+        </div>
       </aside>
       <div class="grid" style="gap:14px">
         <div class="card">
@@ -335,6 +438,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
             <div style="flex:1;min-width:220px">
               <h2 id="tName"></h2>
               <div id="tTags"></div>
+              <div class="tstep"><button class="btn" id="tPrevT" aria-label="Previous technique">← Prev</button><span class="pos" id="tPos"></span><button class="btn" id="tNextT" aria-label="Next technique">Next →</button></div>
             </div>
             <label class="toggle"><input type="checkbox" id="tLearned"> Mark as learned</label>
           </div>
@@ -520,7 +624,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 
 <footer>
   <div class="wrap">
-    <b>BJJ Coach v1.7.0</b> · bjj_coach_v1.7.0.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
+    <b>BJJ Coach v1.8.0</b> · bjj_coach_v1.8.0.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
   </div>
 </footer>
 
@@ -574,9 +678,9 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 <script>
 "use strict";
 /* =========================================================================
-   BJJ Coach v1.7.0 — application script
+   BJJ Coach v1.8.0 — application script
    ========================================================================= */
-const APP = Object.freeze({ name: "BJJ Coach", version: "1.7.0", file: "bjj_coach_v1.7.0.html", storeKey: "bjjcoach.progress.v1" });
+const APP = Object.freeze({ name: "BJJ Coach", version: "1.8.0", file: "bjj_coach_v1.8.0.html", storeKey: "bjjcoach.progress.v1" });
 
 /* ------------------------------ helpers ------------------------------ */
 const $ = (s, r = document) => r.querySelector(s);
@@ -989,6 +1093,7 @@ function renderFilters() {
 const hay = new Map(); // per-technique lowercase haystack, built once
 const hayOf = t => { let h = hay.get(t.id); if (!h) { h = [t.name, t.cat, t.level, t.summary, ...t.keys].join(" ").toLowerCase(); hay.set(t.id, h); } return h; };
 function renderList() {
+  updateProgress();
   const box = $("#techList"); box.textContent = "";
   const q = query.trim().toLowerCase(), words = q ? q.split(/\s+/).slice(0, 6) : [];
   const hits = $("#posHits"); hits.textContent = "";
@@ -999,7 +1104,7 @@ function renderList() {
     if (activeLvl !== "All levels" && t.level !== activeLvl) continue;
     if (words.length && !words.every(w => hayOf(t).includes(w))) continue;
     shown++;
-    box.append(el("button", { class: "titem", "aria-current": Anim.current === t ? "true" : "false", onclick: () => selectTech(t.id, true) },
+    box.append(el("button", { class: "titem", "aria-current": Anim.current === t ? "true" : "false", onclick: () => { selectTech(t.id, true); if (isMobile()) { setBrowse(false); $("#tName").scrollIntoView({ block: "start" }); } } },
       el("span", { class: "dot", style: "background:" + t.color }),
       el("div", null, el("b", { text: t.name }), el("span", { text: t.cat + " · " + t.level })),
       Store.isDone("t_" + t.id) ? el("span", { class: "done-mark", text: "✓", title: "Learned" }) : null));
@@ -1020,6 +1125,7 @@ function selectTech(id, push) {
   t.frames.forEach((f, i) => st.append(el("li", null, el("button", { text: f.c, onclick: () => Anim.jump(i) }))));
   const cb = $("#tLearned"); cb.checked = Store.isDone("t_" + t.id); cb.dataset.id = t.id;
   renderTFlow(t);
+  { const i = TECHS.indexOf(t); UI.set({ last: t.id }); $("#tPos").textContent = (i + 1) + " of " + TECHS.length; $("#tPrevT").disabled = i <= 0; $("#tNextT").disabled = i >= TECHS.length - 1; $("#browseCur").textContent = t.name; }
   Anim.load(t);
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) Anim.play(false);
   renderList();
@@ -1562,10 +1668,42 @@ function renderTFlow(t) {
   }
   box.append(el("p", { style: "margin-bottom:0" }, el("button", { class: "btn", text: Game.has(t.id) ? "★ In my game" : "☆ Add to my game", onclick: () => { Game.toggle(t.id); renderTFlow(t); } }), " ", el("button", { class: "btn", text: "🗺️ Show on the flow map", onclick: () => { FM.selectTech(t.id); showView("flowmap"); } })));
 }
+
+/* =========================================================================
+   UI preferences + helpers (1.8.0): theme, last technique, welcome card, progress ring, toast, help dialog.
+   Own storage key, validated on every read; everything degrades to defaults if storage is blocked.
+   ========================================================================= */
+const UI = (() => {
+  const KEY = "bjjcoach.ui.v1"; let mem = {};
+  const clean = o => { const r = {}; if (o && typeof o === "object") { if (o.theme === "light" || o.theme === "dark" || o.theme === "auto") r.theme = o.theme; if (typeof o.last === "string" && /^[a-z0-9_-]{1,64}$/.test(o.last) && TECHS.some(t => t.id === o.last)) r.last = o.last; if (o.welcomed === true) r.welcomed = true; } return r; };
+  const get = () => { try { return clean(JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (_) { return clean(mem); } };
+  const set = patch => { const v = Object.assign(get(), patch); mem = v; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} return v; };
+  return { get, set };
+})();
+function resolveTheme(p) { return p === "light" || p === "dark" ? p : (window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); }
+function applyTheme() {
+  const pref = UI.get().theme || "auto", t = resolveTheme(pref);
+  document.documentElement.dataset.theme = t;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#f3f6fb" : "#0f1720");
+  const b = $("#themeBtn"); b.textContent = pref === "auto" ? "🌓" : pref === "light" ? "☀️" : "🌙";
+  b.setAttribute("aria-label", "Theme: " + pref + " (tap to change)"); b.title = "Theme: " + pref;
+}
+let toastTimer = 0;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 2600); }
+function updateProgress() {
+  const total = TECHS.length; let d = 0; for (const t of TECHS) if (Store.isDone("t_" + t.id)) d++;
+  const r = $("#progBtn"); r.style.setProperty("--p", String(Math.round(100 * d / total))); $("#progTxt").textContent = String(d);
+  r.setAttribute("aria-label", d + " of " + total + " techniques learned. Open the curriculum."); r.title = d + " of " + total + " techniques learned";
+  return { d, total };
+}
+const isTyping = () => { const a = document.activeElement; return !!a && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && !/^(checkbox|radio|range|button)$/.test(a.type))); };
+const isMobile = () => window.matchMedia && matchMedia("(max-width: 860px)").matches;
+function setBrowse(open) { $("#browsePanel").classList.toggle("open", open); $("#browseBtn").setAttribute("aria-expanded", open ? "true" : "false"); }
 function showView(v) {
   if (!VIEWS.includes(v)) v = "learn";
   document.querySelectorAll("#tabs button").forEach(b => { const on = b.dataset.view === v; b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
+  try { const at = document.querySelector("#tabs [aria-selected=true]"); if (at && at.scrollIntoView) at.scrollIntoView({ inline: "center", block: "nearest" }); } catch (_) {}
   Anim.setActive(v === "learn"); // animation runs only while visible; the user's Play/Pause choice is kept
   if (v === "flowmap") FM.render(); // redraw on entry so learned ticks are current
   // FIX 1.1.1: keep the hash in step with the tab so reload/share/back land in the same place.
@@ -1582,6 +1720,7 @@ function routeFromHash() {
 }
 
 function init() {
+  const lastSeen = UI.get().last; // 1.8.0: read before the first selectTech() overwrites it
   // Version consistency guard: every visible version string comes from APP.version.
   $("#verPill").textContent = "v" + APP.version;
   renderStatic(); renderFilters(); selectTech(TECHS[0].id, false); renderBelts(); renderBeltGuide(); renderMasters(); FM.init(); persistMsg(); Timer.reset();
@@ -1600,6 +1739,18 @@ function init() {
   $("#optLoop").onchange = e => Anim.set({ loop: e.target.checked });
   $("#optGhost").onchange = e => Anim.set({ ghost: e.target.checked });
   $("#optArrows").onchange = e => Anim.set({ arrows: e.target.checked });
+  // 1.8.0 UI wiring
+  applyTheme(); { const mq = window.matchMedia && matchMedia("(prefers-color-scheme: light)"); if (mq && mq.addEventListener) mq.addEventListener("change", () => { if ((UI.get().theme || "auto") === "auto") applyTheme(); }); }
+  $("#themeBtn").onclick = () => { const o = ["auto", "light", "dark"], c = UI.get().theme || "auto"; UI.set({ theme: o[(o.indexOf(c) + 1) % 3] }); applyTheme(); toast("Theme: " + UI.get().theme); };
+  $("#progBtn").onclick = () => showView("curriculum");
+  $("#helpBtn").onclick = () => { const d = $("#helpDlg"); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); };
+  $("#browseCount").textContent = String(TECHS.length); $("#browseBtn").onclick = () => setBrowse(!$("#browsePanel").classList.contains("open"));
+  $("#tPrevT").onclick = () => { const i = TECHS.indexOf(Anim.current); if (i > 0) selectTech(TECHS[i - 1].id, true); };
+  $("#tNextT").onclick = () => { const i = TECHS.indexOf(Anim.current); if (i < TECHS.length - 1) selectTech(TECHS[i + 1].id, true); };
+  if (!UI.get().welcomed) $("#welcome").hidden = false;
+  $("#wHide").onclick = () => { UI.set({ welcomed: true }); $("#welcome").hidden = true; };
+  $("#wStart").onclick = () => { UI.set({ welcomed: true }); $("#welcome").hidden = true; selectTech("shrimp", true); Anim.play(true); };
+  updateProgress();
   $("#techSearch").addEventListener("input", e => { query = e.target.value; renderList(); });
   $("#optTrails").onchange = e => Anim.set({ trails: e.target.checked });
   $("#scrub").addEventListener("input", e => Anim.seek(+e.target.value / 1000));
@@ -1607,7 +1758,7 @@ function init() {
     for (const ev of ["pointerdown", "keydown"]) sc.addEventListener(ev, () => Anim.scrubbing(true));
     for (const ev of ["pointerup", "pointercancel", "keyup", "change", "blur"]) sc.addEventListener(ev, () => Anim.scrubbing(false)); }
   $("#optMirror").onchange = e => Anim.set({ mirror: e.target.checked });
-  $("#tLearned").onchange = e => { const id = e.target.dataset.id; Store.set("t_" + id, e.target.checked); for (const b of BELTS) for (const it of b.items) if (it[2] === id) Store.set("c_" + it[0], e.target.checked); renderList(); renderBelts(); persistMsg(); };
+  $("#tLearned").onchange = e => { const id = e.target.dataset.id; Store.set("t_" + id, e.target.checked); for (const b of BELTS) for (const it of b.items) if (it[2] === id) Store.set("c_" + it[0], e.target.checked); renderList(); renderBelts(); persistMsg(); if (e.target.checked) { const p = updateProgress(); toast(p.d === p.total ? "🏆 All " + p.total + " techniques learned!" : "✓ Nice! " + p.d + " of " + p.total + " techniques learned"); } };
   $("#tStart").onclick = () => Timer.start(); $("#tPause").onclick = () => Timer.pause(); $("#tSkip").onclick = () => Timer.skip(); $("#tReset").onclick = () => Timer.reset();
   ["#fWork", "#fRest", "#fRounds"].forEach(s => $(s).addEventListener("change", () => { if (!Timer.active()) Timer.reset(); })); // FIX 1.1.1: never reset a live session
   $("#sBuild").onclick = buildPlan;
@@ -1635,13 +1786,16 @@ function init() {
   document.addEventListener("keydown", e => {
     const tag = document.activeElement.tagName;
     // FIX 1.1.1: ignore modifier combos (Alt+Left = browser back) and let focused buttons/links/summaries handle Space natively.
-    if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|SELECT|TEXTAREA/.test(tag)) { e.preventDefault(); showView("learn"); $("#techSearch").focus(); return; }
+    if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping()) { e.preventDefault(); $("#helpBtn").click(); return; }
+    if ((e.key === "[" || e.key === "]") && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping() && $("#view-learn").classList.contains("on")) { e.preventDefault(); $(e.key === "[" ? "#tPrevT" : "#tNextT").click(); return; }
+    if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping()) { e.preventDefault(); showView("learn"); $("#techSearch").focus(); return; }
     if (!$("#view-learn").classList.contains("on") || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(tag)) return;
     if (e.key === " ") { if (/BUTTON|A|SUMMARY/.test(tag)) return; e.preventDefault(); if (!e.repeat) Anim.play(); } else if (e.key === "ArrowRight") Anim.step(1); else if (e.key === "ArrowLeft") Anim.step(-1);
   });
   window.addEventListener("hashchange", routeFromHash);
   // Another tab changed progress: drop the cache and redraw.
   window.addEventListener("storage", e => { if (e.key === APP.storeKey || e.key === null) { Store.invalidate(); renderBelts(); renderList(); syncLearned(); } });
+  if (!location.hash && lastSeen) selectTech(lastSeen, false); // 1.8.0: resume where the learner left off
   routeFromHash();
   if (/[?&]debug\b/.test(location.search) && IK_LOG.length) console.warn("IK:", IK_LOG);
 }
@@ -1662,5 +1816,18 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !/[?&
     navigator.serviceWorker.register("sw.js").catch(() => {});
   });
 </script>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="helpDlg" aria-label="Keyboard shortcuts">
+  <h2>Shortcuts &amp; tips</h2>
+  <table><tbody>
+    <tr><td><kbd>Space</kbd></td><td>Play / pause the animation</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous / next step</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Previous / next technique</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Search techniques and positions</td></tr>
+    <tr><td><kbd>?</kbd></td><td>Show this help</td></tr>
+  </tbody></table>
+  <p class="muted">Tip: on a phone, tap <b>Browse</b> to pick a technique, then scrub the slider to study each step. Progress is saved only in this browser.</p>
+  <form method="dialog"><button class="btn primary" value="close">Close</button></form>
+</dialog>
 </body>
 </html>
