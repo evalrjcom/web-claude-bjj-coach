@@ -1,11 +1,21 @@
 <!DOCTYPE html>
 <!--
-  bjj_coach_v1.3.0.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
+  bjj_coach_v1.3.1.html — BJJ Coach: beginner Brazilian Jiu-Jitsu coach / instructor web app
   Repo:    https://github.com/evalrjcom/web-claude-bjj-coach   (served via GitHub Pages)
-  Version: 1.3.0
+  Version: 1.3.1
   Single file, zero dependencies, no network calls, no tracking.
 
   CHANGELOG
+  1.3.1 (2026-12-16)  -- audit release 2 (bug fixes only)
+    - FIX crash on browsers without CanvasRenderingContext2D.roundRect (older Safari/WebViews): chips now use a
+      portable rounded-rect helper, so the animation never dies mid-draw.
+    - FIX #beltguide/constructor (any Object.prototype name) threw a TypeError; belt ids are now matched as own keys.
+    - FIX Masters tab overflowed sideways below ~350px wide (grid minimum is now min(320px,100%)).
+    - FIX scrub bar stopped following playback after you touched it (it kept focus, notably on iOS where buttons
+      never take focus); dragging is now tracked explicitly via pointer/key events.
+    - FIX service worker could throw on partial (206) responses; only full 200 responses are cached.
+    - Improve: scrub bar announces "Step n of N" (aria-valuetext); export download URL lives 15 s (was 1 s).
+
   1.3.0 (2026-12-15)  -- intuitive animations
     - Every step now shows what to do and why: gold focus rings + labels on the body parts that matter
       ("trap the arm", "bump!", "deep collar"...), and dashed orange arrows for what moves next.
@@ -77,7 +87,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="description" content="BJJ Coach — animated beginner Brazilian Jiu-Jitsu instructor: fundamentals, escapes, sweeps, submissions, round timer and belt curriculum tracker.">
-<title>BJJ Coach v1.3.0</title>
+<title>BJJ Coach v1.3.1</title>
 <style>
 :root{
   --bg:#0f1720;--panel:#16212d;--panel2:#1c2a39;--line:#2a3b4f;--ink:#e8eef5;--mute:#9db0c4;
@@ -207,7 +217,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 .adv .card{padding:12px;display:flex;flex-direction:column;gap:6px}
 .adv .tag{align-self:flex-start}
 .adv b{font-size:14px}.adv p{margin:0;font-size:13px;color:var(--mute);line-height:1.4}
-.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:14px}
 .master h3{margin:0}.master .role{font-size:12px;color:var(--mute);margin:2px 0 8px}
 .master ul{margin:0 0 8px;padding-left:18px;line-height:1.5;font-size:14px}
 .master .src{font-size:12px;color:var(--mute)}.master .src a{margin-right:8px}
@@ -221,7 +231,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
     <div class="top">
       <div class="logo" aria-hidden="true">BJJ</div>
       <div class="brand"><h1>BJJ Coach</h1><small>Your animated beginner instructor</small></div>
-      <span class="ver" id="verPill">v1.3.0</span>
+      <span class="ver" id="verPill">v1.3.1</span>
     </div>
     <nav role="tablist" aria-label="Sections" id="tabs">
       <button role="tab" data-view="learn" aria-selected="true">🥋 Learn</button>
@@ -411,7 +421,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 
 <footer>
   <div class="wrap">
-    <b>BJJ Coach v1.3.0</b> · bjj_coach_v1.3.0.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
+    <b>BJJ Coach v1.3.1</b> · bjj_coach_v1.3.1.html · An educational aid only — not a substitute for a qualified instructor. Train with supervision, tap early, and release immediately when your partner taps.
   </div>
 </footer>
 
@@ -455,9 +465,9 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:12px;padding
 <script>
 "use strict";
 /* =========================================================================
-   BJJ Coach v1.3.0 — application script
+   BJJ Coach v1.3.1 — application script
    ========================================================================= */
-const APP = Object.freeze({ name: "BJJ Coach", version: "1.3.0", file: "bjj_coach_v1.3.0.html", storeKey: "bjjcoach.progress.v1" });
+const APP = Object.freeze({ name: "BJJ Coach", version: "1.3.1", file: "bjj_coach_v1.3.1.html", storeKey: "bjjcoach.progress.v1" });
 
 /* ------------------------------ helpers ------------------------------ */
 const $ = (s, r = document) => r.querySelector(s);
@@ -617,7 +627,7 @@ for (const T of TECHS) for (const f of T.frames) {
 const Anim = (() => {
   const cv = $("#anim"), ctx = cv.getContext("2d");
   let T = TECHS[0], k = 0, u = 1, phase = "hold", tPhase = 0, playing = true, last = 0, raf = 0, tmo = 0;
-  let speed = 0.75, loop = true, ghost = false, mirror = false, active = false, arrowsOn = true, trailsOn = true, scrubEl = null, cam = { x: 0, y: 0, s: 1 };
+  let speed = 0.75, loop = true, ghost = false, mirror = false, active = false, arrowsOn = true, trailsOn = true, scrubEl = null, dragging = false, cam = { x: 0, y: 0, s: 1 };
   const GROUPS = { hands: ["hN", "hF"], feet: ["ftN", "ftF"], knees: ["kN", "kF"], hips: ["hip"], head: ["head"] };
   const FOCUS_COL = "#facc15", ARROW_COL = { A: "#f97316", B: "#fdba74" };
   const COL = { A: { gi: "#3b82f6", dark: "#1d4ed8", belt: "#f8fafc" }, B: { gi: "#e5e7eb", dark: "#9ca3af", belt: "#1e40af" } };
@@ -718,8 +728,15 @@ const Anim = (() => {
   function chip(x, y, text, fg, bg, box) {
     ctx.save(); ctx.font = "bold " + box.size + "px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.translate(x, y); if (mirror) ctx.scale(-1, 1);
-    ctx.fillStyle = bg; ctx.strokeStyle = fg; ctx.lineWidth = 1.5 / cam.s * 1.6; ctx.beginPath(); ctx.roundRect(-box.w / 2, -box.h / 2, box.w, box.h, box.h / 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = bg; ctx.strokeStyle = fg; ctx.lineWidth = 1.5 / cam.s * 1.6; rrect(-box.w / 2, -box.h / 2, box.w, box.h, box.h / 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = fg; ctx.fillText(text, 0, box.size * .06); ctx.restore();
+  }
+  // FIX 1.3.1: ctx.roundRect is missing on older Safari/WebViews and used to throw inside draw().
+  function rrect(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
+    r = Math.min(r, w / 2, h / 2);
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
   const hit = (a, b) => a.x0 < b.x1 + 3 && a.x1 > b.x0 - 3 && a.y0 < b.y1 + 3 && a.y1 > b.y0 - 3;
   // Put a chip next to anchor q without covering the name labels, heads or earlier chips (tries 8 spots).
@@ -745,9 +762,10 @@ const Anim = (() => {
     ctx.restore();
   }
   const syncScrub = () => {
-    if (!scrubEl || document.activeElement === scrubEl) return; // never fight the user's drag
+    if (!scrubEl || dragging) return; // FIX 1.3.1: explicit drag flag (focus can stay on the slider, e.g. iOS)
     const pos = phase === "hold" ? k : phase === "loop" ? T.frames.length - 1 : k - 1 + u;
     scrubEl.value = String(Math.round(pos * 1000));
+    scrubEl.setAttribute("aria-valuetext", "Step " + (k + 1) + " of " + T.frames.length);
   };
   function draw() {
     const K = cv.width / 1600; // world->canvas via a fixed 1600x900 design space
@@ -830,6 +848,7 @@ const Anim = (() => {
     step(d) { playing = false; syncPlay(); stopLoop(); jump(k + d); },
     jump(i) { playing = false; syncPlay(); stopLoop(); jump(i); },
     // Scrub: x in [0, frames-1]. Whole numbers are held poses; fractions are mid-transition.
+    scrubbing(v) { dragging = !!v; if (!dragging) syncScrub(); },
     seek(x) {
       playing = false; syncPlay(); stopLoop();
       const N = T.frames.length; x = clamp(+x || 0, 0, N - 1);
@@ -1194,7 +1213,7 @@ function routeFromHash() {
   const h = (location.hash || "").slice(1).split("/");
   const v = VIEWS.includes(h[0]) ? h[0] : "learn";
   if (v === "learn" && h[1] && /^[a-z0-9-]{1,32}$/.test(h[1]) && TECHS.some(t => t.id === h[1])) selectTech(h[1], false);
-  if (v === "beltguide" && h[1] && BELT_GUIDE[h[1]]) { bgBelt = h[1]; renderBeltGuide(); }
+  if (v === "beltguide" && h[1] && Object.hasOwn(BELT_GUIDE, h[1])) { /* FIX 1.3.1: own keys only ("constructor" etc. used to crash) */ bgBelt = h[1]; renderBeltGuide(); }
   showView(v);
 }
 
@@ -1219,6 +1238,9 @@ function init() {
   $("#optArrows").onchange = e => Anim.set({ arrows: e.target.checked });
   $("#optTrails").onchange = e => Anim.set({ trails: e.target.checked });
   $("#scrub").addEventListener("input", e => Anim.seek(+e.target.value / 1000));
+  { const sc = $("#scrub"); // FIX 1.3.1: the slider only "owns" the pose while a pointer/key interaction is active
+    for (const ev of ["pointerdown", "keydown"]) sc.addEventListener(ev, () => Anim.scrubbing(true));
+    for (const ev of ["pointerup", "pointercancel", "keyup", "change", "blur"]) sc.addEventListener(ev, () => Anim.scrubbing(false)); }
   $("#optMirror").onchange = e => Anim.set({ mirror: e.target.checked });
   $("#tLearned").onchange = e => { const id = e.target.dataset.id; Store.set("t_" + id, e.target.checked); for (const b of BELTS) for (const it of b.items) if (it[2] === id) Store.set("c_" + it[0], e.target.checked); renderList(); renderBelts(); persistMsg(); };
   $("#tStart").onclick = () => Timer.start(); $("#tPause").onclick = () => Timer.pause(); $("#tSkip").onclick = () => Timer.skip(); $("#tReset").onclick = () => Timer.reset();
@@ -1230,7 +1252,7 @@ function init() {
   $("#cExport").onclick = () => {
     const blob = new Blob([JSON.stringify({ app: APP.name, version: APP.version, exported: new Date().toISOString(), done: Store.get().done }, null, 2)], { type: "application/json" });
     const a = el("a", { href: URL.createObjectURL(blob), download: "bjj_coach_progress_v" + APP.version + ".json" });
-    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 15000);
   };
   $("#cImport").onchange = async e => {
     const f = e.target.files && e.target.files[0]; e.target.value = "";

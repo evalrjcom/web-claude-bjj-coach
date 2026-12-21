@@ -28,7 +28,7 @@ async function fresh(opts = {}) {
   const ctx = opts.ctx || await br.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts.cfg });
   if (opts.init) await ctx.addInitScript(opts.init);
   const p = await ctx.newPage(); p.on("pageerror", e => errs.push(String(e))); p.on("console", m => { if (m.type() === "error") errs.push(m.text()); });
-  await p.goto((opts.url || url) + (opts.hash || "")); await p.waitForSelector("#anim"); return p;
+  await p.goto((opts.url || url) + (opts.hash || "")); await p.waitForSelector("#anim", { state: "attached" }); return p;
 }
 const canvasSig = p => p.evaluate(() => document.getElementById("anim").toDataURL().length + ":" + document.getElementById("anim").toDataURL().slice(-60));
 
@@ -151,6 +151,39 @@ for (const [name, init, want] of [["T14 worker ticker", null, "worker"], ["T15 i
       for (const [w, g, l] of fo) { if (!(w === "A" || (w === "B" && f.B))) out.push(t.id + "#" + i + " bad who " + w); if (!G.includes(g)) out.push(t.id + "#" + i + " bad group " + g); if (typeof l !== "string" || !l || l.length > 24) out.push(t.id + "#" + i + " bad label"); } });
     return out; });
   ok("T20 every frame has valid focus rings/labels", bad.length === 0, bad.slice(0, 3).join("; ")); await p.context().close(); }
+
+// ---- Edge cases (second audit pass) ----
+const noErr = p => p.errs && p.errs.length === 0;
+async function efresh(o) { const p = await fresh(o); p.errs = []; p.on("pageerror", e => p.errs.push(String(e))); return p; }
+// T21 browsers without ctx.roundRect must not crash the renderer
+{ const p = await fresh({ init: () => { delete CanvasRenderingContext2D.prototype.roundRect; } }); const n0 = errs.length; await sleep(1200);
+  ok("T21 no ctx.roundRect: draws without errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
+// T22 blocked localStorage still works
+{ const n0 = errs.length; const p = await fresh({ init: () => { Object.defineProperty(window, "localStorage", { get() { throw new DOMException("denied", "SecurityError"); } }); } });
+  await p.click('[data-view=curriculum]'); await p.click("#belts input[type=checkbox] >> nth=0");
+  ok("T22 blocked localStorage: UI still works", errs.length === n0 && await p.isChecked("#belts input[type=checkbox] >> nth=0"), errs.slice(n0)[0] || ""); await p.context().close(); }
+// T23 hostile URL hashes never crash and always leave exactly one view visible
+for (const h of ["#learn/__proto__", "#beltguide/constructor", "#beltguide/__proto__", "#learn/", "#%E0%A4%A", "#masters/../x", "#nonsense"]) {
+  const n0 = errs.length; const p = await fresh({ hash: h }); await sleep(120);
+  ok("T23 hash " + h, errs.length === n0 && (await p.locator("section.view.on").count()) === 1, errs.slice(n0)[0] || ""); await p.context().close(); }
+// T24 rapid technique switching + scrubbing every technique
+{ const n0 = errs.length; const p = await fresh(); const n = await p.evaluate(() => BJJ.TECHS.length);
+  for (let i = 0; i < n * 2; i++) { await p.evaluate(i => { BJJ.selectTech(BJJ.TECHS[i % BJJ.TECHS.length].id); const s = document.getElementById("scrub"); s.value = s.max; s.dispatchEvent(new Event("input", { bubbles: true })); }, i); }
+  await sleep(800); ok("T24 rapid switch + scrub all techniques", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
+// T25 no horizontal overflow on any tab at 320px
+{ const p = await fresh({ cfg: { viewport: { width: 320, height: 640 } } }); const bad = [];
+  for (const v of ["learn", "train", "curriculum", "beltguide", "masters", "positions", "glossary"]) { const b = p.locator(`[data-view=${v}]`); if (!(await b.count())) continue; await b.click(); await sleep(100);
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(v); }
+  ok("T25 320px: no horizontal overflow", bad.length === 0, bad.join(",")); await p.context().close(); }
+// T26 slider keeps following playback after a drag even though it stays focused (iOS)
+{ const p = await fresh(); await p.evaluate(() => BJJ.jump(0)); await p.focus("#scrub");
+  await p.evaluate(() => { const s = document.getElementById("scrub"); s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); s.value = "500"; s.dispatchEvent(new Event("input", { bubbles: true })); s.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
+  await p.evaluate(() => document.getElementById("bPlay").click()); await sleep(2800);
+  const v = +(await p.evaluate(() => document.getElementById("scrub").value)); ok("T26 slider follows playback after a drag", v !== 500 && v > 600, "value=" + v);
+  ok("T26b slider has aria-valuetext", /^Step \d+ of \d+$/.test(await p.getAttribute("#scrub", "aria-valuetext") || ""), await p.getAttribute("#scrub", "aria-valuetext")); await p.context().close(); }
+// T27 hostile stored progress is ignored safely
+{ const n0 = errs.length; const p = await fresh({ init: () => { localStorage.setItem("bjjcoach.progress.v1", JSON.stringify({ done: { "__proto__": true, "constructor": true, "<img src=x onerror=alert(1)>": true, ["a".repeat(500)]: true } })); } });
+  await p.click('[data-view=curriculum]'); ok("T27 hostile stored progress ignored", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
 console.log(res.map(r => r.join("  ")).join("\n")); console.log("PAGE ERRORS:", JSON.stringify(errs));
 await br.close(); server.close();
 process.exit(res.some(r => r[0] === "FAIL") || errs.length ? 1 : 0);

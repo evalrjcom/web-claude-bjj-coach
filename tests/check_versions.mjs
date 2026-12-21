@@ -19,6 +19,8 @@ const idx = rd("index.html");
 need(idx.includes(app) && !(idx.match(/bjj_coach_v[\d.]+\.html/g) || []).some(m => m !== app), "index.html target");
 need(idx.includes("v" + V), "index.html title/text");
 const sw = rd("sw.js");
+// The service worker must at least parse (a syntax error silently disables offline support).
+try { new (await import("vm")).Script(sw, { filename: "sw.js" }); } catch (e) { bad.push("sw.js syntax: " + e.message); }
 need(sw.includes('VERSION = "' + V + '"') && sw.includes('APP = "' + app + '"'), "sw.js VERSION/APP");
 const rm = rd("README.md");
 need(rm.includes("v" + V) && !(rm.match(/bjj_coach_v[\d.]+\.html/g) || []).some(m => m !== app), "README mentions current file/version");

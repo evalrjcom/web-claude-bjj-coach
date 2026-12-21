@@ -1,7 +1,7 @@
 "use strict";
-/* BJJ Coach service worker v1.3.0 — offline-first (stale-while-revalidate), same-origin GET only.
+/* BJJ Coach service worker v1.3.1 — offline-first (stale-while-revalidate), same-origin GET only.
    Bump VERSION and APP together with the app file (tests/check_versions.mjs enforces it). */
-const VERSION = "1.3.0", APP = "bjj_coach_v1.3.0.html", CACHE = "bjjcoach-" + VERSION;
+const VERSION = "1.3.1", APP = "bjj_coach_v1.3.1.html", CACHE = "bjjcoach-" + VERSION;
 const ASSETS = ["./", "index.html", APP, "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -19,7 +19,7 @@ self.addEventListener("fetch", e => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(r, { ignoreSearch: true });
     // Always refresh in the background so the next visit gets the newest files.
-    const net = fetch(r).then(res => { if (res && res.ok && res.type === "basic") cache.put(r, res.clone()); return res; }).catch(() => null);
+    const net = fetch(r).then(res => { if (res && res.status === 200 && res.type === "basic") cache.put(r, res.clone()).catch(() => {}); /* 206/partial responses cannot be cached */ return res; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || (r.mode === "navigate" ? await cache.match(APP) : null) || Response.error();
   })());
