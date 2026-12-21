@@ -21,6 +21,6 @@ jobs:
       - name: Quick audit (pull requests)
         if: github.event_name == 'pull_request'
         run: node tests/audit.mjs --quick
-      - name: Full audit (push and weekly): UI, storage, timer, render loop, offline service worker
+      - name: "Full audit (push and weekly; UI, storage, timer, render loop, offline service worker)"
         if: github.event_name != 'pull_request'
         run: node tests/audit.mjs
