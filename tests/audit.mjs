@@ -122,7 +122,7 @@ for (const [name, init, want] of [["T14 worker ticker", null, "worker"], ["T15 i
   await p.click("#tPause"); ok(name + " stops cleanly", (await p.evaluate(() => window.BJJ.timerMode())) === "off"); await p.context().close(); }
 // T16 content is loaded from the JSON block
 { const p = await fresh(); const c = await p.evaluate(() => ({ t: BJJ.TECHS.length, m: BJJ.MASTERS.length, j: document.getElementById("content").type }));
-  ok("T16 JSON content block loads (21 techniques, 10 masters)", c.t === 21 && c.m === 10 && c.j === "application/json", JSON.stringify(c)); await p.context().close(); }
+  ok("T16 JSON content block loads (25 techniques, 10 masters)", c.t === 25 && c.m === 10 && c.j === "application/json", JSON.stringify(c)); await p.context().close(); }
 // T17 service worker: install, then load fully offline
 if (!QUICK) { const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
   await p.goto(base); await p.waitForSelector("#anim");
@@ -197,7 +197,7 @@ if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p
 // T29 flow map renders, selecting an edge shows details, Watch goes to the Learn view
 { const p = await fresh(); await p.click("[data-view=flowmap]"); await sleep(100);
   const ne = await p.locator("#fmSvg .fm-edge").count(), nn = await p.locator("#fmSvg .fm-node").count();
-  ok("T29a flow map draws nodes and edges", nn === 8 && ne === 9, "nodes=" + nn + " edges=" + ne);
+  ok("T29a flow map draws nodes and edges", nn === 11 && ne === 14, "nodes=" + nn + " edges=" + ne);
   await p.locator('#fmSvg .fm-edge[aria-label^="Triangle"]').count();
   await p.locator('#fmSvg .fm-edge[aria-label^="Scissor"]').focus(); await p.keyboard.press("Enter");
   ok("T29b Enter selects an edge", (await p.textContent("#fmDetail")).includes("Scissor") && (await p.locator('#fmSvg .fm-edge[aria-pressed=true]').count()) === 1);
@@ -238,18 +238,32 @@ if (!QUICK) { const n0 = errs.length; const p = await fresh(); const n = await p
   ok("T33a game plan lists both in order", (await p.textContent("#fmGame")).replace(/\s+/g, " ").includes("1. Scissor Sweep") && (await p.textContent("#fmGame")).includes("2. Knee Cut Pass"));
   ok("T33b starred arrows are outlined", (await p.locator("#fmSvg .fm-edge.mine").count()) === 2);
   await p.click('#fmGame [aria-label^="Move Knee Cut Pass up"]'); ok("T33c move up reorders", (await p.textContent("#fmGame")).includes("1. Knee Cut Pass"));
-  await p.reload(); await p.click("[data-view=flowmap]"); ok("T33d plan persists after reload", (await p.locator("#fmGame li").count()) === 2);
-  await p.click('#fmGame [aria-label^="Remove Scissor"]'); ok("T33e remove works", (await p.locator("#fmGame li").count()) === 1);
+  await p.reload(); await p.click("[data-view=flowmap]"); ok("T33d plan persists after reload", (await p.locator("#fmGame ol li").count()) === 2);
+  await p.click('#fmGame [aria-label^="Remove Scissor"]'); ok("T33e remove works", (await p.locator("#fmGame ol li").count()) === 1);
   await p.evaluate(() => localStorage.setItem("bjjcoach.game.v1", JSON.stringify(["__proto__", "nope", "kneecut", "kneecut", "<img>", 5, ...Array(30).fill("armbar")]))); await p.reload(); await p.click("[data-view=flowmap]");
   ok("T33f hostile stored plan is sanitised (unique, known ids, capped)", (await p.evaluate(() => BJJ.Game.get())).join() === "kneecut,armbar");
   await p.evaluate(() => localStorage.setItem("bjjcoach.progress.v1", JSON.stringify({ done: { t_doubleleg: true, t_kneecut: true, t_kneeslide: true, t_backtake: true } }))); await p.reload(); await p.click("[data-view=flowmap]");
-  ok("T33g coverage text updates", /Coverage: 4 of 17/.test(await p.textContent("#fmCover")), await p.textContent("#fmCover"));
+  ok("T33g coverage text updates", /Coverage: 4 of 21/.test(await p.textContent("#fmCover")), await p.textContent("#fmCover"));
   ok("T33h fully learned position turns green", (await p.locator("#fmSvg .fm-node.full").count()) >= 2);
   ok("T33i no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); }
 // T34 the three new techniques animate (4 steps each) and appear in the Pass/Transition filters
 { const p = await fresh(); const r = await p.evaluate(() => ["kneecut", "kneeslide", "backtake"].map(id => { const t = BJJ.TECHS.find(x => x.id === id); return t && t.frames.length + t.cat; }));
   ok("T34a new techniques present", r.join() === "4Pass,4Transition,4Transition", r.join());
   await p.click("#filters >> text=Pass"); ok("T34b Pass filter lists Knee Cut Pass", (await p.textContent("#techList")).includes("Knee Cut Pass")); await p.context().close(); }
+
+// T35 plan gap warnings, share link import, new positions
+{ const n0 = errs.length; const p = await fresh(); await p.click("[data-view=flowmap]");
+  await p.evaluate(() => { BJJ.Game.set(["kneeslide", "hipbump"]); }); await p.click("[data-view=learn]"); await p.click("[data-view=flowmap]");
+  const t = await p.textContent("#fmGame"); ok("T35a gap warning with bridge route", t.includes("Gaps in your plan") && t.includes("Knee Slide to Mount ends in Mount (top)") && /Bridge with|no route/.test(t), t.slice(0, 160));
+  await p.evaluate(() => { BJJ.Game.set(["kneecut", "kneeslide", "backtake"]); }); await p.click("[data-view=learn]"); await p.click("[data-view=flowmap]");
+  ok("T35b connected plan shows no gaps", (await p.textContent("#fmGame")).includes("Every step starts where the previous one ends"));
+  const q = await fresh({ hash: "#flowmap/game=nstrans,nschoke,__proto__,zzz" }); await sleep(100);
+  ok("T35c shared plan offered, not applied", (await q.textContent("#fmGame")).includes("Shared plan: North-South Transition → North-South Choke") && (await q.evaluate(() => BJJ.Game.get())).length === 0);
+  await q.click("#fmGame >> text=Replace my plan"); ok("T35d replace applies it", (await q.evaluate(() => BJJ.Game.get())).join() === "nstrans,nschoke");
+  const u = await q.evaluate(() => document.querySelector("#fmGame .fm-link").value); ok("T35e share link round-trips", /#flowmap\/game=nstrans,nschoke$/.test(u), u);
+  const r = await fresh({ hash: "#flowmap/game=<script>" }); ok("T35f hostile share hash ignored", (await r.textContent("#fmGame")).includes("Star techniques"));
+  ok("T35g new positions on the map", (await q.locator("#fmSvg .fm-node").allTextContents()).join("|").match(/Half guard.*North-south|North-south.*Half guard|Knee on belly/s) !== null);
+  ok("T35h no page errors", errs.length === n0, errs.slice(n0)[0] || ""); await p.context().close(); await q.context().close(); await r.context().close(); }
 console.log(res.map(r => r.join("  ")).join("\n")); console.log("PAGE ERRORS:", JSON.stringify(errs));
 await br.close(); server.close();
 process.exit(res.some(r => r[0] === "FAIL") || errs.length ? 1 : 0);
